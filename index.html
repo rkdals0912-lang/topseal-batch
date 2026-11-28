@@ -1,0 +1,83 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="google" content="notranslate"><title>배합 작업지시</title><style>body{margin:0;background:#0f172a}</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>/* anon(public) key: 공개돼도 되는 키 · 실제 접근은 로그인 + DB 권한(RLS)이 막음 */window.BS_CONFIG={url:'https://ybdfiwxwenfmsmonxrvi.supabase.co',anonKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InliZGZpd3h3ZW5mbXNtb254cnZpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NzUxNzMsImV4cCI6MjExMTQ1MTE3M30.ZLqm2pSKD6h573Kd310mO0L27gThE6skYvcXuccX2jw'};</script>
+<script>/* ── Supabase 연결 (claude.ai 공유 저장소 대신) ── */
+(function(){
+'use strict';
+const CFG=window.BS_CONFIG||{};
+const T='docs';
+const RESTRICT=['recipes','orders','master','fams','base'];
+let sb=null,ME=null,ROLE='viewer';
+const cache={},subs={},errs=new Set();
+function E(er){const e=new Error((er&&er.message)||String(er));e.code=(er&&(er.code==='42501'||/row-level security/i.test(er.message||'')))?'invalid_argument':((er&&er.code)||'error');return e}
+function snap(coll,ord,lim){let a=[...(cache[coll]||new Map()).entries()];if(ord){a.sort((x,y)=>{const p=x[1]?x[1][ord.f]:'',q=y[1]?y[1][ord.f]:'';const c=String(p==null?'':p).localeCompare(String(q==null?'':q));return ord.d==='desc'?-c:c})}if(lim)a=a.slice(0,lim);return {docs:a.map(([id,d])=>({id,exists:true,data:()=>d}))}}
+function emit(coll){(subs[coll]||[]).forEach(l=>{try{l.cb(snap(coll,l.ord,l.lim))}catch(e){console.error(e)}})}
+function local(coll,id,v){const m=cache[coll]||(cache[coll]=new Map());m.set(id,v);emit(coll)}
+let rt=false;
+function startRT(){if(rt)return;rt=true;
+  sb.channel('docs-all').on('postgres_changes',{event:'*',schema:'public',table:T},p=>{const r=p.eventType==='DELETE'?p.old:p.new;if(!r||!r.coll||!r.id)return;const m=cache[r.coll]||(cache[r.coll]=new Map());if(p.eventType==='DELETE')m.delete(r.id);else m.set(r.id,r.data);emit(r.coll)})
+  .subscribe(st=>{if(st==='CHANNEL_ERROR'||st==='TIMED_OUT')errs.forEach(f=>{try{f(new Error(st))}catch(_){}})})}
+async function loadColl(coll){const all=[];for(let from=0;;from+=1000){const {data,error}=await sb.from(T).select('id,data').eq('coll',coll).range(from,from+999);if(error)throw E(error);all.push(...data);if(data.length<1000)break}const m=new Map();all.forEach(r=>m.set(r.id,r.data));cache[coll]=m}
+function split(path){const i=path.indexOf('/');return [path.slice(0,i),path.slice(i+1)]}
+function doc(path){const [coll,id]=split(path);return {
+  async get(){const {data,error}=await sb.from(T).select('data').eq('coll',coll).eq('id',id).maybeSingle();if(error)throw E(error);return {exists:!!data,id,data:()=>data?data.data:undefined}},
+  async set(v){const {error}=await sb.from(T).upsert({coll,id,data:v,updated_at:new Date().toISOString()});if(error)throw E(error);local(coll,id,v)},
+  async update(p){const {data,error}=await sb.rpc('doc_merge',{p_coll:coll,p_id:id,p_patch:p});if(error)throw E(error);local(coll,id,data)},
+  async delete(){const {error}=await sb.from(T).delete().eq('coll',coll).eq('id',id);if(error)throw E(error);const m=cache[coll];if(m){m.delete(id);emit(coll)}},
+  async acquire(o){const {data,error}=await sb.rpc('doc_acquire',{p_key:path,p_holder:o.holder,p_ttl_ms:o.ttlMs||5000});if(error)throw E(error);return {acquired:!!data}}
+}}
+function collection(name){const q={ord:null,lim:0};const o={
+  orderBy(f,d){q.ord={f,d:d||'asc'};return o},limit(n){q.lim=n;return o},
+  onSnapshot(cb,err){const l={cb,ord:q.ord,lim:q.lim};(subs[name]||(subs[name]=[])).push(l);if(err)errs.add(err);startRT();
+    loadColl(name).then(()=>{try{cb(snap(name,l.ord,l.lim))}catch(e){console.error(e)}}).catch(e=>{console.error(e);if(err)err(e)});
+    return ()=>{subs[name]=(subs[name]||[]).filter(x=>x!==l)}}};return o}
+const DBAPI={doc,collection};
+const USER={canEdit:async()=>ROLE==='editor'||ROLE==='admin',email:()=>ME&&ME.email,role:()=>ROLE};
+window.claude={use:async n=>{if(n==='db')return DBAPI;if(n==='user')return USER;const e=new Error(n+' 기능은 이 버전에서 쓰지 않습니다');e.code='unavailable';throw e}};
+
+/* 백업(.json) → Supabase 가져오기 */
+async function importBackup(file,onProg){const j=JSON.parse(await file.text());const d=j&&j.data;if(!d)throw new Error('백업 파일 형식이 아닙니다 (data 없음)');
+  const rows=[];['vessels','batches','drums','settings','recipes','orders','master','fams'].forEach(k=>{const m=d[k]||{};Object.keys(m).forEach(id=>{if(m[id]!=null)rows.push({coll:k,id,data:m[id],updated_at:new Date().toISOString()})})});
+  for(let i=0;i<rows.length;i+=200){const {error}=await sb.from(T).upsert(rows.slice(i,i+200));if(error)throw E(error);if(onProg)onProg(Math.min(rows.length,i+200),rows.length)}
+  const by={};rows.forEach(r=>{by[r.coll]=(by[r.coll]||0)+1});return by}
+window.__supa={importBackup,signOut:async()=>{await sb.auth.signOut();location.reload()},me:()=>ME&&ME.email,role:()=>ROLE};
+
+/* 로그인 화면 → 기본 데이터 → 앱 실행 */
+const css=`#lgOv{position:fixed;inset:0;z-index:9999;background:#0f172a;display:flex;align-items:center;justify-content:center;padding:16px;font:15px -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif}#lgOv form{background:#fff;color:#111;border-radius:14px;padding:24px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px}#lgOv h1{margin:0 0 4px;font-size:20px}#lgOv input{font-size:16px;padding:12px;border:1px solid #cbd5e1;border-radius:8px}#lgOv button{font-size:16px;padding:12px;border:0;border-radius:8px;background:#1e5a8a;color:#fff;font-weight:700;cursor:pointer}#lgOv .m{font-size:13px;color:#b91c1c;min-height:18px}#lgOv .s{font-size:12px;color:#64748b}#lgUp{position:fixed;left:8px;bottom:40px;z-index:50;font-size:12px;padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#334155;cursor:pointer;opacity:.8}#lgOut{position:fixed;left:8px;bottom:8px;z-index:50;font-size:12px;padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#334155;cursor:pointer;opacity:.8}`;
+function overlay(msg){let ov=document.getElementById('lgOv');if(!ov){const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);ov=document.createElement('div');ov.id='lgOv';document.body.appendChild(ov)}
+  ov.innerHTML=`<form><h1>배합 작업지시</h1><div class="s">TOPSEAL 등록 계정으로 로그인하세요</div><input id="lgE" type="email" autocomplete="username" placeholder="이메일" required><input id="lgP" type="password" autocomplete="current-password" placeholder="비밀번호" required><button type="submit">로그인</button><div class="m" id="lgM">${msg||''}</div><div class="s">계정이 없으면 관리자에게 등록을 요청하세요.</div></form>`;
+  return new Promise(res=>{ov.querySelector('form').onsubmit=async ev=>{ev.preventDefault();const m=ov.querySelector('#lgM');m.textContent='확인 중…';const {data,error}=await sb.auth.signInWithPassword({email:ov.querySelector('#lgE').value.trim(),password:ov.querySelector('#lgP').value});if(error){m.textContent='로그인 실패 · '+(/invalid/i.test(error.message)?'이메일 또는 비밀번호가 틀립니다':error.message);return}res(data.session)}})}
+function fatal(msg){overlay();const ov=document.getElementById('lgOv');ov.innerHTML=`<form><h1>배합 작업지시</h1><div class="m">${msg}</div></form>`}
+async function boot(){
+  if(!CFG.url||!CFG.anonKey||/YOUR-PROJECT/.test(CFG.url)){fatal('config.js에 Supabase 주소와 anon key를 넣으세요.');return}
+  if(!window.supabase){fatal('Supabase 라이브러리를 불러오지 못했습니다 · 인터넷 연결을 확인하세요.');return}
+  sb=window.supabase.createClient(CFG.url,CFG.anonKey,{auth:{persistSession:true,autoRefreshToken:true}});
+  let {data:{session}}=await sb.auth.getSession();
+  let msg='';
+  for(;;){if(!session)session=await overlay(msg);ME=session.user;
+    const {data:mem,error:me}=await sb.from('members').select('role').eq('email',(ME.email||'').toLowerCase()).maybeSingle();
+    if(me||!mem){msg='등록되지 않은 계정입니다 ('+(ME.email||'')+') · 관리자에게 members 등록을 요청하세요';await sb.auth.signOut();session=null;continue}
+    ROLE=mem.role||'viewer';break}
+  const {data:ap,error:ae}=await sb.from(T).select('data').eq('coll','base').eq('id','APP').maybeSingle();
+  if(ae){fatal('데이터를 읽지 못했습니다 · '+ae.message);return}
+  if(!ap||!ap.data||!ap.data.html){if(ROLE==='admin'){await appUpload(true)}else{fatal('앱 파일이 아직 등록되지 않았습니다 · 관리자에게 요청하세요');}return}
+  runApp(ap.data);
+}
+function runApp(A){const ov=document.getElementById('lgOv');if(ov)ov.remove();
+  let html=String(A.html);
+  /* 앱이 claude.ai 전용 기능 대신 이 연결을 쓰도록: window.claude 는 이미 준비됨 */
+  const tail=`<style>${css}</style><script>(function(){var b=document.createElement('button');b.id='lgOut';b.type='button';b.textContent=${JSON.stringify('로그아웃 · '+(ME.email||'')+(ROLE==='viewer'?' (보기 전용)':''))};b.onclick=function(){window.__supa.signOut()};document.body.appendChild(b);${ROLE==='admin'?"var u=document.createElement('button');u.id='lgUp';u.type='button';u.textContent='앱 파일 교체';u.onclick=function(){window.__supa.upload()};document.body.appendChild(u);":''}})()<\/script>`;
+  html=html.replace(/<\/body>(?![\s\S]*<\/body>)/i,tail+'</body>');if(!/lgOut/.test(html))html+=tail;
+  document.open();document.write(html);document.close()}
+function appUpload(first){overlay();const ov=document.getElementById('lgOv');
+  ov.innerHTML=`<form><h1>앱 파일 ${first?'등록':'교체'}</h1><div class="s">PC의 <b>배합 작업지시 화면.html</b> (최신 버전)을 고르세요. 레시피 · 원재료 매칭 · 라벨 마스터가 이 파일에 들어 있어 로그인한 사람만 받게 됩니다.</div><input id="apF" type="file" accept=".html,.htm"><button type="submit">올리기</button><div class="m" id="lgM"></div>${first?'':'<button type="button" id="apX" style="background:#64748b">취소</button>'}</form>`;
+  const x=ov.querySelector('#apX');if(x)x.onclick=()=>ov.remove();
+  return new Promise(res=>{ov.querySelector('form').onsubmit=async ev=>{ev.preventDefault();const m=ov.querySelector('#lgM');const f=ov.querySelector('#apF').files[0];if(!f){m.textContent='파일을 고르세요';return}
+    const html=await f.text();if(!/id="DATA"/.test(html)||!/initStore/.test(html)){m.textContent='배합 작업지시 앱 파일이 아닙니다';return}
+    m.textContent='올리는 중… ('+Math.round(html.length/1024)+' KB)';const {error}=await sb.from(T).upsert({coll:'base',id:'APP',data:{html,name:f.name,at:new Date().toISOString(),by:ME.email||''},updated_at:new Date().toISOString()});
+    if(error){m.textContent='실패 · '+error.message;return}m.textContent='완료 · 앱을 엽니다';setTimeout(()=>location.reload(),600);res()}})}
+window.__supa.upload=()=>appUpload(false);
+const go=()=>boot().catch(e=>{console.error(e);fatal('시작하지 못했습니다 · '+String(e&&e.message||e))});
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();
+})();
+</script></head><body></body></html>
