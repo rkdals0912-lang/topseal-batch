@@ -527,22 +527,23 @@ async function boot(){
   if(!CFG.url||!CFG.anonKey||/YOUR-PROJECT/.test(CFG.url)){fatal('config.js에 Supabase 주소와 anon key를 넣으세요.');return}
   if(!window.supabase){fatal('Supabase 라이브러리를 불러오지 못했습니다 · 인터넷 연결을 확인하세요.');return}
   sb=window.supabase.createClient(CFG.url,CFG.anonKey,{auth:{persistSession:true,autoRefreshToken:true}});
+  if(CFG.noAuth){ME={email:''};ROLE='editor'}else{
   let {data:{session}}=await sb.auth.getSession();
   let msg='';
   for(;;){if(!session)session=await overlay(msg);ME=session.user;
     const {data:mem,error:me}=await sb.from('members').select('role').eq('email',(ME.email||'').toLowerCase()).maybeSingle();
     if(me||!mem){msg='등록되지 않은 계정입니다 ('+(ME.email||'')+') · 관리자에게 members 등록을 요청하세요';await sb.auth.signOut();session=null;continue}
-    ROLE=mem.role||'viewer';break}
+    ROLE=mem.role||'viewer';break}}
   const {data:bs,error:be}=await sb.from(T).select('id,data').eq('coll','base');
   const B={};(bs||[]).forEach(r=>{B[r.id]=r.data});
   if(be){fatal('데이터를 읽지 못했습니다 · '+be.message);return}
-  if(!B.DATA||!Array.isArray(B.DATA.list)||!B.RAWM||!B.LBLM0){if(ROLE==='admin'){await baseUpload(true)}else fatal('기본 레시피 데이터가 아직 없습니다 · 관리자에게 요청하세요');return}
+  if(!B.DATA||!Array.isArray(B.DATA.list)||!B.RAWM||!B.LBLM0){if(ROLE==='admin'||CFG.noAuth){await baseUpload(true)}else fatal('기본 레시피 데이터가 아직 없습니다 · 관리자에게 요청하세요');return}
   window.__BS_BASE={RAWM:B.RAWM.v,LBLM0:B.LBLM0.v};
   document.getElementById('DATA').textContent=JSON.stringify(B.DATA.list);
   const ov=document.getElementById('lgOv');if(ov)ov.remove();
   const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
   const app=document.getElementById('APP');const sc=document.createElement('script');sc.textContent=app.textContent;document.body.appendChild(sc);
-  const b=document.createElement('button');b.id='lgOut';b.type='button';b.textContent='로그아웃 · '+(ME.email||'')+(ROLE==='viewer'?' (보기 전용)':'');b.onclick=()=>window.__supa.signOut();document.body.appendChild(b);
+  if(!CFG.noAuth){const b=document.createElement('button');b.id='lgOut';b.type='button';b.textContent='로그아웃 · '+(ME.email||'')+(ROLE==='viewer'?' (보기 전용)':'');b.onclick=()=>window.__supa.signOut();document.body.appendChild(b)}
 }
 /* PC의 앱 HTML에서 기본 레시피 · 원재료 매칭 · 라벨 마스터를 뽑아 Supabase에 저장 */
 function jsonAfter(src,marker){const i=src.indexOf(marker);if(i<0)return null;let j=i+marker.length;const st=j;let depth=0,inStr=false,q='',esc=false;for(;j<src.length;j++){const c=src[j];if(inStr){if(esc)esc=false;else if(c==='\\')esc=true;else if(c===q)inStr=false;continue}if(c==='"'||c==="'"){inStr=true;q=c;continue}if(c==='{'||c==='[')depth++;else if(c==='}'||c===']'){depth--;if(depth===0){j++;break}}}return JSON.parse(src.slice(st,j))}
