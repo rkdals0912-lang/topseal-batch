@@ -3196,6 +3196,44 @@ function spBomHtml(P){const st=P.stock||{};const h0=S.sp.bp?planProd(S.sp.bp,S.s
     body=`<div class="row2" style="align-items:end;margin:8px 0"><div class="fld"><label for="spBT">배치시트 버전</label><select id="spBT">${f.types.map((t,i)=>typeOff(f.label,t.type)?'':`<option value="${i}"${i===ti?' selected':''}>${esc(t.type)}</option>`).join('')}</select></div><div class="fld"><label for="spBN">배치 수</label><input id="spBN" type="number" class="num" min="1" step="1" value="${n}" style="max-width:100px"></div><div class="fld"><span class="lbl">1배치</span><b class="num">${c?fmt(c.batchSize,2):'-'} kg</b></div></div>
       ${c?`<div class="tblw"><table><thead><tr><th>투입 키</th><th>원재료</th><th>코드</th><th class="r">1배치 (kg)</th><th class="r">${n}배치 (kg)</th><th class="r">재고</th><th class="r">부족</th></tr></thead><tbody>${rows.map(x=>{const kg=+x.I*n;const sv=st[x.code];const sh=sv?Math.max(0,kg-sv[1]):0;return `<tr><td class="num">${esc(x.key)}</td><td>${esc(x.name)}${x.pig?' <span class="pill info">색소</span>':''}</td><td class="num">${esc(x.code||'')}</td><td class="r num">${fmt(+x.I,x.dig??2)}</td><td class="r num"><b>${fmt(kg,2)}</b></td><td class="r num">${sv?fmt(sv[1],1):'<span class="base">-</span>'}</td><td class="r num" style="color:var(--bad);font-weight:700">${sh>0?fmt(sh,1):''}</td></tr>`}).join('')}<tr><td></td><td><b>합계</b></td><td></td><td class="r num"><b>${fmt(rows.reduce((a,x)=>a+(+x.I),0),2)}</b></td><td class="r num"><b>${fmt(rows.reduce((a,x)=>a+(+x.I)*n,0),2)}</b></td><td></td><td></td></tr></tbody></table></div>`:'<span class="msg bad">이 제품의 배합을 계산하지 못했습니다</span>'}`}
   return `<div class="sec"><h2>BOM 조회 · 반제품 1배치 소요</h2><div class="row2" style="align-items:end"><div class="fld"><label for="spBP">반제품 (코드 또는 이름)</label><input id="spBP" type="text" list="spBomList" value="${esc(S.sp.bp||'')}" placeholder="예: B_O200B_008 또는 O200_백색" autocomplete="off"><datalist id="spBomList">${DATA.flatMap(f=>f.products.map(p=>`<option value="${esc(p.code)}">${esc(p.name)}</option>`)).join('')}</datalist></div><div class="fld">${h0?`<span class="lbl">선택</span><b>${esc(h0.p.name)}</b> <span class="base">${esc(h0.f.label)}</span>`:(S.sp.bp?'<span class="msg bad">찾지 못함</span>':'')}</div></div>${body}</div>`}
+/* ── 작업지시별 원재료 소요량 (사이즈 기준: 비율 1 = 배치시트 1배치 사이즈) ── */
+S.sp.cf=S.sp.cf||today();S.sp.ct=S.sp.ct||addDays(today(),6);S.sp.adj=S.sp.adj||{};
+function szRows(){const out=[];
+  const one=(fam,ti,code,subs,ovr)=>{const f=DATA[famIdx(fam)];const t=f.types[ti]||f.types[0];const c=ctxFor({fam:f.label,prod:code,type:t.type,ratio:1,ovr,subs});return {c,t}};
+  const mats=c=>c.r.rows.filter(x=>x.active!==false&&x.key&&x.key!=='IN#1'&&(+(x.I??0)>0)).map(x=>({code:x.code||'',name:x.name||'',pig:!!x.pig,kg:+x.I}));
+  if(SPLAN)SPLAN.rows.forEach((r,i)=>{if(!r.ok||r.done)return;try{const f=DATA[famIdx(r.fam)];const t=f.types[r.ti]||f.types[0];const ovr=curOvr(f.label,r.ti,r.code);const subs=subsSnap(effType(t,ovr),r.code,r.sub);const {c}=one(r.fam,r.ti,r.code,subs,ovr);const size=c.batchSize;const N=Math.max(1,+r.n||1);const base=size*N;const ratio=+r.ratio||1;
+    out.push({src:'csv',key:'p'+i,pi:i,date:r.date,shift:r.shift,mixer:r.mixer,name:r.name,code:r.code,type:t.type,size,N,base,qty:base*ratio,ratio,plan:r.tot||0,mats:mats(c)})}catch(e){}});
+  Object.values(DB.orders).forEach(o=>{if(!o||o.status==='cancel'||!o.fam||!o.date||o.date<S.sp.cf||o.date>S.sp.ct)return;try{const f=DATA[famIdx(o.fam)];const ti=Math.max(0,typeIdx(f,o.type));const ovr=o.rcBase?[]:curOvr(o.fam,ti,o.prod);const {c}=one(o.fam,ti,o.prod,o.subs||[],ovr);const size=c.batchSize;const N=ordN(o);const base=size*N;const k='o:'+o.id;const a=+S.sp.adj[k];const qty=a>0?a:base*(+o.ratio||1);
+    out.push({src:'ord',key:k,id:o.id,date:o.date,shift:o.shift||'',mixer:o.mixer||'',name:o.prodName||o.prod,code:o.prod,type:o.type,size,N,base,qty,ratio:base>0?qty/base:1,oratio:+o.ratio||1,draft:isDraft(o),plan:o.planKg||0,mats:mats(c)})}catch(e){}});
+  return out.sort((a,b)=>(a.src===b.src?0:a.src==='csv'?-1:1)||String(a.date).localeCompare(String(b.date)))}
+function szAgg(R){const M={};R.forEach(r=>r.mats.forEach(m=>{const k=m.code||('?'+m.name);const x=M[k]||(M[k]={code:m.code,name:m.name,pig:m.pig,b:0,a:0});x.b+=m.kg*r.N;x.a+=m.kg*r.N*r.ratio}));
+  const st=SUP().stock||{};return Object.values(M).map(x=>{const s=x.code&&st[x.code];const stk=s?+s[1]:0;return {...x,has:!!s,stk,short:s?Math.max(0,x.a-stk):0}}).sort((a,b)=>(a.pig-b.pig)||String(a.code).localeCompare(String(b.code)))}
+function szHtml(){const R=szRows();const A=szAgg(R);const adj=R.some(r=>Math.abs(r.ratio-1)>1e-9);const r3=v=>(Math.round(v*1000)/1000).toString();
+  let h=`<div class="sec" id="spSz"><h2>작업지시별 원재료 소요량 · 사이즈 기준</h2><div class="row2" style="align-items:end">
+    <div class="fld"><label for="spCF">작업지시 시작일</label><input id="spCF" type="date" value="${esc(S.sp.cf)}"></div><div class="fld"><label for="spCT">종료일</label><input id="spCT" type="date" value="${esc(S.sp.ct)}"></div>
+    <div class="fld"><span class="lbl">조정</span><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn" data-sp="szreset" ${adj?'':'disabled'}>조정 지우기</button><button type="button" class="btn primary" data-sp="szxlsx" ${R.length?'':'disabled'}>소요량 엑셀 받기</button></div></div></div>
+    <p class="msg" style="margin:6px 0;color:var(--muted);font-weight:400">먼저 <b>비율 1</b>(배치시트 1배치 사이즈 × 배치 수)로 원재료 소요량을 계산합니다. <b>제조량 조정</b> 칸에 실제 만들 양(kg)을 넣으면 비율 = 제조량 ÷ (1배치 사이즈 × 배치 수)로 바뀌고, 각 원재료 = 1배치 투입량 × 배치 수 × 비율로 다시 계산합니다 (BOM 함량이 아니라 배치시트 사이즈 기준). 업로드한 생산계획 줄은 조정한 비율이 확정 시 작업지시에 그대로 들어갑니다. 등록된 작업지시는 등록된 비율로 시작하고, 여기서 바꾸면 계산만 바뀝니다 (작업지시는 그대로).</p>`;
+  if(!R.length)return h+`<div class="qempty">생산계획 CSV를 올리거나, 기간 안에 작업지시가 있으면 여기에 나옵니다.</div></div>`;
+  h+=`<div class="tblw"><table class="sptbl"><thead><tr><th>구분</th><th>날짜 · 조 · 설비</th><th>반제품</th><th>버전</th><th class="r">1배치 사이즈<br><span class="base">비율 1</span></th><th class="r">배치 수</th><th class="r">비율 1 제조량</th><th class="r">제조량 조정 (kg)</th><th class="r">비율</th></tr></thead><tbody>
+    ${R.map(r=>`<tr${Math.abs(r.ratio-1)>1e-9?' data-sel="1"':''}><td>${r.src==='csv'?'<span class="pill info">생산계획</span>':`<span class="pill ${r.draft?'warn':'ok'}">${r.draft?'미확정':'작업지시'}</span>`}</td>
+      <td class="num" style="white-space:nowrap">${esc(String(r.date).slice(5))}<br><span class="base">${esc(r.shift)} ${esc(r.mixer)}</span></td>
+      <td><b>${esc(r.name)}</b><br><span class="base num">${esc(r.code)}</span></td><td>${esc(r.type)}</td>
+      <td class="r num">${r.size?fmt(r.size,1):'<span class="msg bad">계산 불가</span>'}</td><td class="r num">${r.N}</td><td class="r num">${fmt(r.base,1)}${r.plan?`<br><span class="base">계획 ${fmt(r.plan,0)}</span>`:''}</td>
+      <td class="r"><input type="number" class="num" min="0" step="1" data-szq="${esc(r.key)}" value="${esc(Math.round(r.qty*10)/10)}" style="width:110px;font-weight:700" aria-label="제조량 조정 kg" ${r.size?'':'disabled'}>${r.plan&&Math.abs(r.plan-r.qty)>0.05?`<br><button type="button" class="tg" style="min-height:26px;padding:0 8px;font-size:12px;margin-top:4px" data-sp="szplan" data-k="${esc(r.key)}" data-v="${r.plan}">계획량 ${fmt(r.plan,0)} 넣기</button>`:''}</td>
+      <td class="r num"><b>${r3(r.ratio)}</b>${r.src==='ord'&&Math.abs(r.oratio-r.ratio)>1e-6?`<br><span class="base">지시 비율 ${r3(r.oratio)}</span>`:''}</td></tr>`).join('')}
+    <tr><td></td><td></td><td><b>합계</b></td><td></td><td></td><td class="r num"><b>${R.reduce((a,r)=>a+r.N,0)}</b></td><td class="r num"><b>${fmt(R.reduce((a,r)=>a+r.base,0),1)}</b></td><td class="r num"><b>${fmt(R.reduce((a,r)=>a+r.qty,0),1)}</b></td><td></td></tr></tbody></table></div>
+    <h2 style="margin-top:12px">원재료 합계 · ${A.length}품목</h2>
+    <div class="tblw"><table><thead><tr><th>코드</th><th>원재료명</th><th class="r">비율 1 소요 (kg)</th><th class="r">조정 후 소요 (kg)</th><th class="r">차이</th><th class="r">재고</th><th class="r">부족</th></tr></thead><tbody>
+    ${A.map(x=>{const d=x.a-x.b;return `<tr><td class="num">${esc(x.code||'-')}</td><td>${esc(x.name)}${x.pig?' <span class="pill info">색소</span>':''}</td><td class="r num">${fmt(x.b,2)}</td><td class="r num"><b>${fmt(x.a,2)}</b></td><td class="r num" style="color:${d<0?'var(--bad)':'var(--muted)'}">${Math.abs(d)>0.005?(d>0?'+':'')+fmt(d,2):''}</td><td class="r num">${x.has?fmt(x.stk,1):'<span class="base">-</span>'}</td><td class="r num" style="color:var(--bad);font-weight:700">${x.short>0?fmt(x.short,1):''}</td></tr>`}).join('')}
+    <tr><td></td><td><b>합계</b></td><td class="r num"><b>${fmt(A.reduce((s,x)=>s+x.b,0),2)}</b></td><td class="r num"><b>${fmt(A.reduce((s,x)=>s+x.a,0),2)}</b></td><td></td><td></td><td></td></tr></tbody></table></div></div>`;
+  return h}
+function szSet(k,v){if(k[0]==='p'){const r=SPLAN&&SPLAN.rows[+k.slice(1)];if(!r)return;const R=szRows().find(x=>x.key===k);if(!R||!(R.base>0))return;r.ratio=v>0?Math.round(v/R.base*1e6)/1e6:1;spCalc(r,false)}else{if(v>0)S.sp.adj[k]=v;else delete S.sp.adj[k];saveSel()}renderSupply()}
+async function szXlsx(){const R=szRows();const A=szAgg(R);const r4=v=>Math.round(v*10000)/10000;
+  const s1=[['구분','날짜','조','설비','반제품코드','반제품명','버전','1배치 사이즈(kg)','배치 수','비율1 제조량(kg)','조정 제조량(kg)','비율']];R.forEach(r=>s1.push([r.src==='csv'?'생산계획':(r.draft?'미확정':'작업지시'),r.date,r.shift,r.mixer,r.code,r.name,r.type,r4(r.size),r.N,r4(r.base),r4(r.qty),r4(r.ratio)]));
+  const s2=[['코드','원재료명','색소','비율1 소요(kg)','조정 후 소요(kg)','차이(kg)','재고(kg)','부족(kg)']];A.forEach(x=>s2.push([x.code,x.name,x.pig?'Y':'',r4(x.b),r4(x.a),r4(x.a-x.b),x.has?r4(x.stk):'',x.short>0?r4(x.short):'']));
+  const s3=[['날짜','반제품코드','반제품명','원재료코드','원재료명','1배치 투입(kg)','배치 수','비율','소요(kg)']];R.forEach(r=>r.mats.forEach(m=>s3.push([r.date,r.code,r.name,m.code,m.name,r4(m.kg),r.N,r4(r.ratio),r4(m.kg*r.N*r.ratio)])));
+  await saveXlsxM('원재료소요_사이즈기준_'+today()+'.xlsx',[['작업지시',s1],['원재료 합계',s2],['상세',s3]])}
+
 function renderSupply(){const P=SUP();const ro=!CAN_EDIT;let h='';
   h+=`<div class="sec"><h2>원재료 수급 · 색소 발주 · 생산계획 일괄 등록</h2><div class="row2" style="align-items:end">
     <div class="fld"><span class="lbl">① 재고 · 발주 엑셀 (이카운트 재고 · 발주 기록 · 품목 시트)</span><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="btn primary" for="spStock">재고 엑셀 올리기</label><input id="spStock" type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden><span class="base">${P.stockAt?`재고 ${Object.keys(P.stock||{}).length}품목 · ${esc(fmtDT(P.stockAt))}${P.file?' · '+esc(P.file):''}`:'아직 없음'}</span></div></div>
@@ -3212,7 +3250,7 @@ function renderSupply(){const P=SUP();const ro=!CAN_EDIT;let h='';
           <td><b>${esc(r.name)}</b><br><span class="base num">${esc(r.code)}</span>${r.fcode?`<br><span class="pill info" title="${esc(r.fwhy)}">판매 ${esc(r.fcode)} → 반제품</span>`:''}</td>
           <td><select data-spf="ti" data-i="${i}">${f.types.map((t,ti)=>typeOff(f.label,t.type)?'':`<option value="${ti}"${ti===r.ti?' selected':''}>${esc(t.type)}</option>`).join('')}</select></td>
           <td class="r num">${r.tot?fmt(r.tot,0)+' kg':'-'}</td>
-          <td class="r"><input type="number" class="num" step="0.05" min="0.05" data-spf="ratio" data-i="${i}" value="${esc(r.ratio)}" style="width:70px"></td>
+          <td class="r"><input type="number" class="num" step="0.05" min="0.05" data-spf="ratio" data-i="${i}" value="${esc(Math.round((+r.ratio||1)*1e4)/1e4)}" style="width:80px"></td>
           <td class="r num">${r.bs?fmt(r.bs,1):'<span class="msg bad">계산 불가</span>'}</td>
           <td class="r"><input type="number" class="num" min="1" max="20" step="1" data-spf="n" data-i="${i}" value="${esc(r.n)}" style="width:64px;font-weight:700"></td>
           <td class="r num">${fmt(tot2,1)}${r.tot?`<br><span class="base" style="color:${over>=0?'var(--muted)':'var(--bad)'}">${over>=0?'+':''}${fmt(over,1)}</span>`:''}${(()=>{if(!(r.tot>0&&r.bs>0))return '';const b1=r.bs/(+r.ratio||1);const nf=Math.max(1,Math.round(r.tot/b1));const ra=Math.round(r.tot/(nf*b1)*100)/100;if(nf===r.n&&Math.abs(ra-(+r.ratio||1))<0.005)return '';if(ra<0.5||ra>1.2)return '';return `<br><button type="button" class="tg" style="min-height:26px;padding:0 8px;font-size:12px" data-sp="fit" data-i="${i}" data-n="${nf}" data-r="${ra}" title="계획량에 맞춰 배치 비율 조정">${nf}배치 × 비율 ${ra}</button>`})()}</td>
@@ -3220,6 +3258,7 @@ function renderSupply(){const P=SUP();const ro=!CAN_EDIT;let h='';
           <td style="max-width:220px;white-space:normal"><span class="base">${esc(r.note||'')}</span></td></tr>`}).join('')}</tbody></table></div>
       <datalist id="spProds">${DATA.flatMap(f=>f.products.map(p=>`<option value="${esc(p.code)}">${esc(p.name)}</option>`)).join('')}</datalist>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn primary xl" data-sp="commit" ${on.length?'':'disabled'}>선택한 ${on.length}건 작업지시 확정 · ${on.reduce((a,r)=>a+r.n,0)}배치</button><span class="base">같은 줄을 다시 올려도 이미 확정된 것은 건너뜁니다</span></div></div>`}
+  h+=szHtml();
   /* 원재료 불출요청 */
   const RW=spRawNeed(S.sp.rf,S.sp.rt,S.sp.shift,S.sp.draft);const RQ=RW.filter(r=>r.req>0);
   h+=`<div class="sec"><h2>원재료 불출요청 · 기간 소요 (색소 제외)</h2><div class="row2" style="align-items:end">
@@ -3245,6 +3284,9 @@ function renderSupply(){const P=SUP();const ro=!CAN_EDIT;let h='';
   $('#allView').innerHTML=h}
 async function spAct(d,t){
   if(d.sp==='tpl'){await saveXlsxM('생산계획_양식.xlsx',[['생산계획',[['날짜','근무조','설비','반제품코드','반제품명','계획량(kg)','BOM 버전','비고'],[today(),'주간','M3','B_O200B_008','O200_백색',5400,'기본','']]]]);return true}
+  if(d.sp==='szreset'){S.sp.adj={};if(SPLAN)SPLAN.rows.forEach(r=>{if(r.ok&&!r.done&&r.ratio!==1){r.ratio=1;spCalc(r,false)}});saveSel();renderSupply();return true}
+  if(d.sp==='szplan'){szSet(d.k,+d.v);return true}
+  if(d.sp==='szxlsx'){await szXlsx();return true}
   if(d.sp==='planx'){SPLAN=null;renderSupply();return true}
   if(d.sp==='all'&&SPLAN){const R=SPLAN.rows.filter(r=>r.ok&&!r.done);const all=R.every(r=>r.on);R.forEach(r=>r.on=!all);renderSupply();return true}
   if(d.sp==='on'&&SPLAN){const r=SPLAN.rows[+d.i];r.on=!r.on;renderSupply();return true}
@@ -3769,6 +3811,8 @@ document.addEventListener('change',async e=>{
   if(t.id==='spBT'){S.sp.bt=+t.value;S.sp.bpFor=(planProd(S.sp.bp,S.sp.bp)||{p:{}}).p.code;saveSel();renderSupply();return}
   if(t.id==='spBN'){S.sp.bn=Math.max(1,parseInt(t.value)||1);saveSel();renderSupply();return}
   if(t.id==='spRF'||t.id==='spRT'){if(t.value){S.sp[t.id==='spRF'?'rf':'rt']=t.value;saveSel();renderSupply()}return}
+  if(t.id==='spCF'||t.id==='spCT'){if(t.value){S.sp[t.id==='spCF'?'cf':'ct']=t.value;saveSel();renderSupply()}return}
+  if(t.dataset&&t.dataset.szq){szSet(t.dataset.szq,+t.value||0);return}
   if(t.id==='spMg'){S.sp.margin=Math.max(0,+t.value||0);saveSel();renderSupply();return}
   if(t.dataset&&t.dataset.spf&&SPLAN){const r=SPLAN.rows[+t.dataset.i];const f=t.dataset.spf;if(f==='pick'){const h=planProd(t.value.trim(),t.value.trim());if(!h){toast('반제품을 찾지 못했습니다');return}if(/^F_/i.test(r.code)&&!r.fcode){r.fcode=r.code;r.fname=r.name}r.code=h.p.code;r.name=h.p.name;r.fam=h.f.label;r.ok=true;r.on=true;r.fwhy='직접 선택';r.ti=planType(h.f,h.p.code);r.sub={};spCalc(r,true);renderSupply();return}if(f==='ti'){r.ti=+t.value;r.sub={};spCalc(r,true)}else if(f==='ratio'){r.ratio=Math.max(0.05,+t.value||1);spCalc(r,true)}else if(f==='n'){r.n=Math.max(1,Math.min(20,parseInt(t.value)||1))}else if(f==='sub'){if(t.value==='')delete r.sub[t.dataset.rid];else r.sub[t.dataset.rid]=+t.value;spCalc(r,false)}renderSupply();return}
   if(t.id==='pScan'){const f=t.files&&t.files[0];t.value='';if(!f)return;const lb=document.querySelector('label[for=pScan]');if(lb)lb.textContent='읽는 중…';const r=await scanLabel(f);if(lb)lb.textContent='📷 드럼 라벨 QR 찍기';if(!r||!r.lot){if(r)toast('LOT를 찾지 못했습니다 · 직접 입력하세요');return}PK={lot:r.lot,no:r.drumNo||'',via:r.via,code:r.code||''};renderPack();return}
