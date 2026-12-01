@@ -3275,7 +3275,14 @@ async function spPlanImport(file){let X;try{X=await loadXLSX()}catch(e){toast(e.
 function spCalc(row,resetN){const f=DATA[famIdx(row.fam)];const t=f.types[row.ti]||f.types[0];let bs=0;try{const t0=effType(t,curOvr(f.label,row.ti,row.code));const subs=subsSnap(t0,row.code,row.sub);bs=ctxFor({fam:f.label,prod:row.code,type:t.type,ratio:+row.ratio||1,ovr:curOvr(f.label,row.ti,row.code),subs}).batchSize}catch(e){bs=0}
   row.bs=bs;if(resetN||!row.n){row.n=bs>0&&row.tot>0?Math.max(1,Math.ceil(row.tot/bs-0.05)):(row.n0||1)}row.n=Math.max(1,Math.min(20,row.n))}
 function spSubOpts(row){const f=DATA[famIdx(row.fam)];const t=f.types[row.ti]||f.types[0];let ms=[];try{ms=subsMatches(effType(t,curOvr(f.label,row.ti,row.code)),row.code)}catch(e){}return ms}
+/* CSV 기준 갈아엎기: CSV 첫 날짜 이후 작업지시 중 CSV에 없는 미착수 지시는 삭제 · 같은 줄은 유지 · 계량 시작된 지시는 유지 */
+function spPlanPk(r){return ['csv',r.date,r.shift,r.mixer,r.code,r.tot,r.seq||1].join('|')}
+function spPlanDiff(){if(!SPLAN)return null;const ds=SPLAN.rows.map(r=>r.date).filter(Boolean).sort();const from=ds[0]||today();
+  const keep=new Set(SPLAN.rows.filter(r=>r.ok&&(r.on||r.done)).map(spPlanPk));const del=[],run=[],same=[];
+  Object.values(DB.orders).forEach(o=>{if(!o||o.status==='cancel'||!o.date||o.date<from)return;if(ordLive(o)&&keep.has(o.planKey)){same.push(o);return}if(orderBatches(o).length){run.push(o);return}del.push(o)});
+  return {from,del,run,same}}
 async function spPlanCommit(){if(!SPLAN)return;const L=SPLAN.rows.filter(r=>r.on&&r.ok);if(!L.length){toast('확정할 줄을 고르세요');return}
+  const D=spPlanDiff();let nd=0;for(const o of D.del){await delDoc('orders',o.id);nd++}
   let n=0;for(const r of L){const f=DATA[famIdx(r.fam)];const t=f.types[r.ti]||f.types[0];const pk=['csv',r.date,r.shift,r.mixer,r.code,r.tot,r.seq||1].join('|');
     if(Object.values(DB.orders).some(o=>o.planKey===pk&&ordLive(o))){r.on=false;continue}
     let lots;try{lots=await issueLots(r.date,Math.max(1,+r.n||1))}catch(e){toast('LOT 발행 실패 · 다시 시도하세요');break}
@@ -3284,7 +3291,7 @@ async function spPlanCommit(){if(!SPLAN)return;const L=SPLAN.rows.filter(r=>r.on
     const id='o'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     const o={id,split:null,subs,rcBase:false,lotUnit:'batch',fcode:fm.code||'',fname:fm.name||'',label,startAt:recStart(f.label,t.type)==='2'?'2':'1',date:r.date,fam:f.label,prod:r.code,prodName:r.name,type:t.type,ratio:+r.ratio||1,batches:r.n,lots,lot:'',mixer:r.mixer||'',note:r.note||'',status:'open',plan:true,planKey:pk,planKg:r.tot||0,shift:r.shift||'',createdAt:iso(),confirmedAt:iso()};
     if(!(await setOrder(o)))break;r.on=false;r.done=lots[0]+(lots.length>1?' ~ '+lots[lots.length-1]:'');n++}
-  toast('작업지시 '+n+'건 확정 · LOT 발행');renderSupply()}
+  toast('작업지시 '+n+'건 확정 · LOT 발행'+(nd?' · 기존 '+nd+'건 삭제':'')+(D.run.length?' · 진행 중 '+D.run.length+'건 유지':''));renderSupply()}
 S.sp.sq=S.sp.sq||'';S.sp.bp=S.sp.bp||'';S.sp.bn=S.sp.bn||1;
 function spStockHtml(P){const st=P.stock||{};const W=spWh(P);const k=sNorm(S.sp.sq||'');const L=Object.entries(st).filter(([c,v])=>!k||sNorm(c).includes(k)||sNorm(v[0]||'').includes(k)).sort((a,b)=>a[0].localeCompare(b[0]));
   return `<div class="sec"><h2>재고 현황 ${P.stockAt?`<span class="base" style="font-weight:400">· ${esc(fmtDT(P.stockAt))} 업로드 기준 · ${Object.keys(st).length}품목</span>`:''}</h2>${P.stockAt?`<input id="spSQ" type="search" value="${esc(S.sp.sq||'')}" placeholder="코드나 품목명 검색 (예: R_PIGM, 5만, K150)" style="max-width:420px;margin-bottom:8px" autocomplete="off">
@@ -3358,7 +3365,8 @@ function renderSupply(){const P=SUP();const ro=!CAN_EDIT;let h='';const T=spTab(
           <td>${ms.length?ms.map(m=>`<div style="margin:2px 0"><span class="base">${esc(m.rows.map(b=>b.name).join(', '))} →</span> <select data-spf="sub" data-i="${i}" data-rid="${esc(m.r.id)}"><option value="">기본 그대로</option>${m.alts.map((a,ai)=>`<option value="${ai}"${r.sub[m.r.id]===ai?' selected':''}>${esc(a.name)}${+a.factor&&+a.factor!==1?' ×'+a.factor:''}${a.reason?' · '+esc(a.reason):''}</option>`).join('')}</select></div>`).join(''):'<span class="base">없음</span>'}</td>
           <td style="max-width:220px;white-space:normal"><span class="base">${esc(r.note||'')}</span></td></tr>`}).join('')}</tbody></table></div>
       <datalist id="spProds">${DATA.flatMap(f=>f.products.map(p=>`<option value="${esc(p.code)}">${esc(p.name)}</option>`)).join('')}</datalist>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn primary xl" data-sp="commit" ${on.length?'':'disabled'}>선택한 ${on.length}건 작업지시 확정 · ${on.reduce((a,r)=>a+r.n,0)}배치</button><span class="base">같은 줄을 다시 올려도 이미 확정된 것은 건너뜁니다</span></div></div>`}
+      ${(()=>{const D=spPlanDiff();const nm=o=>esc(String(o.date).slice(5)+' '+(o.prodName||o.prod)+' '+(o.batches||1)+'배치');return `<div class="warnbox" style="margin-top:10px"><b>CSV 기준으로 작업지시를 갈아엎습니다</b> · ${esc(D.from.slice(5))} 이후 작업지시 중<br>· CSV에 없는 작업지시 <b>${D.del.length}건 삭제</b>${D.del.length?` <span class="base">(${D.del.slice(0,8).map(nm).join(', ')}${D.del.length>8?' 외 '+(D.del.length-8)+'건':''})</span>`:''}<br>· CSV와 같은 줄 ${D.same.length}건은 그대로 둠 (LOT 유지)${D.run.length?`<br>· 계량을 시작한 작업지시 <b>${D.run.length}건은 유지</b> <span class="base">(${D.run.slice(0,6).map(nm).join(', ')})</span>`:''}<br><span class="base">${esc(D.from.slice(5))} 이전 작업지시는 건드리지 않습니다. 선택을 뺀 줄은 새로 등록되지 않고, 기존 지시도 삭제 대상이 됩니다.</span></div>`})()}
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn primary xl" data-sp="commit" ${on.length?'':'disabled'}>선택한 ${on.length}건 작업지시 확정 · ${on.reduce((a,r)=>a+r.n,0)}배치${(()=>{const D=spPlanDiff();return D.del.length?' · 기존 '+D.del.length+'건 삭제':''})()}</button></div></div>`}
   if(T==='semi')h+=szHtml('semi')+spBomHtml(P);
   if(T==='raw')h+=szHtml('raw')+spStockHtml(P);
   /* 원재료 불출요청 */
