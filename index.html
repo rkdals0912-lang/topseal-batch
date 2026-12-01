@@ -10,10 +10,10 @@
 <style>
 /* Layout: 상단 배치 선택 바 → 좌측 라우팅 레일(모바일은 가로 칩) + 우측 작업 카드. 현장 태블릿용 큰 터치 영역 */
 :root{
-  --bg:#eef1f3; --panel:#ffffff; --ink:#18232b; --muted:#5b6973; --line:#d5dce1;
-  --accent:#1f5f8b; --accent-ink:#ffffff; --accent-soft:#e1edf6;
+  --bg:#f3f6fa; --panel:#ffffff; --ink:#1b2a3a; --muted:#5f6f82; --line:#d6dee9;
+  --accent:#1a56db; --accent-ink:#ffffff; --accent-soft:#e8effd; --head:#16365e; --sub:#eef2f8; --slate:#3f5570;
   --ok:#1d7a4d; --ok-soft:#ddf1e6; --warn:#a55f00; --warn-soft:#fbefd9; --bad:#b3261e; --bad-soft:#fbe3e1;
-  --rail:#e3e8ec;
+  --rail:#e9eef5;
   --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic","Nirmala UI","Noto Sans Sinhala","Noto Sans Devanagari","Iskoola Pota",system-ui,sans-serif;
   --f-num:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
 }
@@ -21,12 +21,12 @@
   --bg:#11181d; --panel:#19232a; --ink:#e4eaee; --muted:#93a2ac; --line:#2c3a43;
   --accent:#6fb0dd; --accent-ink:#0d1a22; --accent-soft:#1c3446;
   --ok:#5cc48f; --ok-soft:#173527; --warn:#e5a54a; --warn-soft:#3a2a12; --bad:#f08a80; --bad-soft:#3d1c1a;
-  --rail:#151e24; color-scheme:dark}}
+  --rail:#151e24; --head:#d6e6f7; --sub:#1d2932; --slate:#2c4058; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#11181d; --panel:#19232a; --ink:#e4eaee; --muted:#93a2ac; --line:#2c3a43;
   --accent:#6fb0dd; --accent-ink:#0d1a22; --accent-soft:#1c3446;
   --ok:#5cc48f; --ok-soft:#173527; --warn:#e5a54a; --warn-soft:#3a2a12; --bad:#f08a80; --bad-soft:#3d1c1a;
-  --rail:#151e24; color-scheme:dark}
+  --rail:#151e24; --head:#d6e6f7; --sub:#1d2932; --slate:#2c4058; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--panel)}
@@ -458,6 +458,71 @@ body:not(.all) .a-only{display:none!important}
 .langSel{width:auto;max-width:190px;min-height:40px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:14px;font-weight:600;margin-left:auto}
 </style>
 
+<style id="skin2">
+/* ── 2026-12 화면 디자인: 밝은 회청 바탕 · 둥근 카드 · 남색 굵은 제목 · 파란 테두리 버튼 ── */
+body{background:var(--bg);font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",var(--f-body)}
+.top{background:var(--bg);border-bottom:1px solid var(--line)}
+.brand b{font-size:20px;font-weight:800;color:var(--head);letter-spacing:-.02em}
+.brand span{font-size:12.5px;letter-spacing:.06em}
+.card{border-radius:16px;border:1px solid var(--line);background:var(--panel);box-shadow:0 1px 2px rgba(16,40,80,.04)}
+.sec{gap:14px}
+.sec h2,.colb h2,.adrt h2,.handoff h2{font-size:18px;font-weight:800;color:var(--head);letter-spacing:-.01em}
+.rhead h1,.home h1{color:var(--head);font-weight:800}
+.lbl,.fld label{font-weight:700}
+.btn{border:2px solid var(--accent);color:var(--accent);background:var(--panel);border-radius:12px;font-weight:800;padding:9px 18px}
+.btn:hover:not(:disabled){background:var(--accent-soft)}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover:not(:disabled){filter:brightness(1.08);background:var(--accent)}
+.btn.good{border-color:var(--ok);background:var(--ok);color:var(--panel)}
+label.btn,.fld label.btn{font-size:15px;letter-spacing:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;min-height:48px}
+.fld label.btn.primary{color:var(--accent-ink)}.fld label.btn:not(.primary){color:var(--accent)}
+.btn.ounc{border-color:var(--warn)}
+.seg{background:var(--rail);border:1px solid var(--line);border-radius:14px;padding:4px;gap:2px}
+.seg button{border-radius:10px;font-weight:800;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--accent);box-shadow:0 1px 3px rgba(16,40,80,.16)}
+.stSeg .sthome{color:var(--head);border-right:1px solid var(--line);border-radius:10px 0 0 10px}
+.stSeg button .c{background:var(--accent-soft);color:var(--accent)}
+.stSeg button[aria-pressed="true"] .c{background:var(--accent);color:var(--accent-ink)}
+select,input[type=text],input[type=number],input[type=search],input[type=date],textarea{border-radius:10px;border:1.5px solid var(--line);background:var(--panel)}
+select:focus,input:focus,textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+.tbtn,.chips button,.pk,.mxf button,.lotb,.mxpick button{border-radius:12px;border-width:1.5px;background:var(--panel)}
+.chips button[aria-pressed="true"],.mxf button[aria-pressed="true"],.mxpick button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.subnav button{border-width:1.5px;font-weight:800}
+.colb{background:var(--sub);border-radius:14px;border:1px solid var(--line);padding:14px}
+.colb h2 .num{color:var(--accent)}
+.mxcol{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;gap:0}
+.mxcol h3{background:var(--slate);color:#fff;border-radius:0;padding:10px 12px;justify-content:center;font-weight:800;font-size:17px}
+.mxcol>*:not(h3){margin:8px 10px}
+.mxc{border-radius:14px}
+.vc{border-radius:14px;border-width:1.5px}
+.vc[aria-current="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.oc{border-radius:14px;border-width:1.5px}
+.qempty{border:0;background:transparent;color:var(--muted);padding:6px 4px;font-size:14px}
+.homebtn{border-width:1.5px;border-radius:18px;box-shadow:0 1px 3px rgba(16,40,80,.06)}
+.homebtn b{color:var(--head);font-weight:800}
+.homebtn:hover,.homebtn:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.homebtn .hs{color:var(--accent);font-weight:800}
+th{font-size:12px;color:var(--muted);font-weight:800;letter-spacing:.02em;background:var(--sub)}
+.mx thead th{background:var(--sub)}
+td{border-bottom-color:var(--line)}
+tbody tr:hover td{background:color-mix(in srgb,var(--accent-soft) 55%,transparent)}
+.tblw{border:1px solid var(--line);border-radius:12px}
+.tblw table{border-collapse:separate;border-spacing:0}
+.pill{border-radius:8px;font-weight:700}
+.pill.warn{background:#fff1c7;color:#8a5a00}
+.warnbox,.ask{border-radius:14px}
+.ask{background:#fff6dc;border-color:#f0c24f}
+.handoff{background:var(--sub)}
+.bstrip{background:var(--sub)}
+.adsave{border-top-color:var(--accent)}
+.toast{border-radius:12px;background:var(--head);color:#fff}
+.conn.pill.ok{background:var(--ok-soft)}
+.langSel{border-radius:14px;border:1.5px solid var(--line);font-weight:700}
+.rail .ri[aria-current="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.wstep.open .wno{background:var(--accent);border-color:var(--accent)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pill.warn{background:var(--warn-soft);color:var(--warn)}:root:not([data-theme="light"]) .ask{background:var(--warn-soft);border-color:var(--warn)}:root:not([data-theme="light"]) .mxcol h3{color:#e4eaee}}
+:root[data-theme="dark"] .pill.warn{background:var(--warn-soft);color:var(--warn)}:root[data-theme="dark"] .ask{background:var(--warn-soft);border-color:var(--warn)}
+</style>
 <header class="top" id="top">
   <div class="top-in">
     <div class="brand"><b>배합 작업지시</b><span>COMPOUNDING BATCH SHEET</span></div>
@@ -915,7 +980,7 @@ const ST_GROUP={order:'order',admin:'order',master:'order',supply:'supply'};
 function stGroup(id){return ST_GROUP[id]||'run'}
 function renderHome(){const vs=vesselsIn?vesselsIn(['weigh','toMix','mixing','mixPause','toPress','pressing','wash']).length:0;const od=Object.values(DB.orders||{}).filter(o=>o&&o.date===today()&&o.status!=='cancel'&&o.status!=='draft').length;const P=(DB.master.supply||{});
   const sub={run:vs?`진행 중 Vessel ${vs}개`:'',order:od?`오늘 작업지시 ${od}건`:'',supply:P.stockAt?`재고 ${esc(fmtDT(P.stockAt))} 기준`:'재고 엑셀 미등록'};
-  $('#allView').innerHTML=`<div class="home"><h1>배합 작업지시</h1><p class="base">하실 작업을 고르세요</p><div class="homegrid">${Object.entries(MODES).map(([k,m])=>`<button type="button" class="homebtn" data-home="${k}"><span class="hi">${m.ic}</span><b>${esc(m.n)}</b><span class="hd">${esc(m.d)}</span>${sub[k]?`<span class="hs">${sub[k]}</span>`:''}</button>`).join('')}</div></div>`}
+  $('#allView').innerHTML=`<div class="home"><h1>배합 작업지시</h1><p class="base">하실 작업을 고르세요</p><div class="homegrid">${Object.entries(MODES).map(([k,m])=>`<button type="button" class="homebtn" data-home="${k}"><b>${esc(m.n)}</b><span class="hd">${esc(m.d)}</span>${sub[k]?`<span class="hs">${sub[k]}</span>`:''}</button>`).join('')}</div></div>`}
 // ── 상단 ──
 function renderChrome(){
   applyTerms();
