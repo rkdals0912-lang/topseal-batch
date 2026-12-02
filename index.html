@@ -643,6 +643,11 @@ function pigmentFor(fam,code){if(!fam.pigments.some(p=>p.semi===code)){for(const
   if(p.qty==null) return {name:p.name,code:p.code,qty:0,status:'noqty'};
   return {name:p.name,code:p.code,qty:p.qty,status:'ok'};
 }
+/* 엑셀로 올린 레시피의 색소 줄(코드 R_PIGM… · 이름 '색소…')을 품목 마스터 색소로 바꿔 계산 — 마스터에 색소가 있을 때만.
+   마스터 투입량이 있으면 그 값으로, 없으면 엑셀 투입량 그대로 (이름 · 코드만 마스터) */
+const isPigRow=(code,name)=>/^R_PIGM/i.test(String(code||''))||/^\[?색소/.test(String(name||''));
+function pigAuto(t,pig){if(!pig||pig.status==='none'||t.bom.some(z=>z.pig))return t;const k=t.bom.findIndex(z=>z.active!==false&&isPigRow(z.code,z.name));if(k<0)return t;
+  const T=clone(t);const z=T.bom[k];const kg=+z.bom||0;T.bom[k]={...z,pig:true,pigFrom:z.name,bom:0,...(pig.status==='ok'?{}:{pigKg:kg})};if(pig.status==='ok')delete T.bom[k].pigKg;return T}
 function computeBatch(type,pig,ratio){
   ratio = ratio>0?ratio:1;
   const P=type.params;
@@ -920,7 +925,7 @@ const calcCache={};
 function ctxFor(b){
   const key=[b.fam,b.prod,b.type,b.ratio,ovrSig(b.ovr),b.kind||'',b.after||'',b.inter?.kg||'',b.inter?.vessel||'',b.subs&&b.subs.length?JSON.stringify(b.subs):''].join('|');if(calcCache[key])return calcCache[key];
   const f=DATA[famIdx(b.fam)];let t=effType(f.types.find(x=>x.type===b.type)||f.types[0],b.ovr);if(b.subs&&b.subs.length)t=applySubs(t,b.subs);
-  const p=f.products.find(x=>x.code===b.prod)||(findProd(b.prod)||{}).p;let pig=pigmentFor(f,b.prod);const _pk=t.bom.find(z=>z.pig&&z.pigKg>0);if(_pk)pig={...pig,status:'ok',fixed:+_pk.pigKg,name:pig.status==='none'?'색소':pig.name};const r=computeBatch(t,pig,b.ratio);
+  const p=f.products.find(x=>x.code===b.prod)||(findProd(b.prod)||{}).p;let pig=pigmentFor(f,b.prod);t=pigAuto(t,pig);const _pk=t.bom.find(z=>z.pig&&z.pigKg>0);if(_pk)pig={...pig,status:'ok',fixed:+_pk.pigKg,name:pig.status==='none'?'색소':pig.name};const r=computeBatch(t,pig,b.ratio);
   const byKey={};r.rows.forEach(x=>{if(x.key)byKey[x.key]=x});
   const linked=new Set(t.routes.flatMap(x=>x.mats.map(m=>m.key)));
   const batchSize=[...linked].reduce((a,k)=>a+(byKey[k]?byKey[k].I:0),0);
