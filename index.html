@@ -643,10 +643,11 @@ function pigmentFor(fam,code){if(!fam.pigments.some(p=>p.semi===code)){for(const
   if(p.qty==null) return {name:p.name,code:p.code,qty:0,status:'noqty'};
   return {name:p.name,code:p.code,qty:p.qty,status:'ok'};
 }
-/* 엑셀로 올린 레시피의 색소 줄(코드 R_PIGM… · 이름 '색소…')을 품목 마스터 색소로 바꿔 계산 — 마스터에 색소가 있을 때만.
+/* 엑셀로 올린 레시피의 색소 줄(코드 R_PIGM… · 이름 '색소…')이 그 제품의 마스터 색소와 다를 때만 마스터 색소로 바꿔 계산.
    마스터 투입량이 있으면 그 값으로, 없으면 엑셀 투입량 그대로 (이름 · 코드만 마스터) */
 const isPigRow=(code,name)=>/^R_PIGM/i.test(String(code||''))||/^\[?색소/.test(String(name||''));
 function pigAuto(t,pig){if(!pig||pig.status==='none'||t.bom.some(z=>z.pig))return t;const k=t.bom.findIndex(z=>z.active!==false&&isPigRow(z.code,z.name));if(k<0)return t;
+  const z0=t.bom[k];if(pig.code&&String(z0.code||'').trim().toUpperCase()===String(pig.code).trim().toUpperCase())return t;/* 엑셀 색소 = 마스터 색소면 엑셀 투입량 그대로 */
   const T=clone(t);const z=T.bom[k];const kg=+z.bom||0;T.bom[k]={...z,pig:true,pigFrom:z.name,bom:0,...(pig.status==='ok'?{}:{pigKg:kg})};if(pig.status==='ok')delete T.bom[k].pigKg;return T}
 function computeBatch(type,pig,ratio){
   ratio = ratio>0?ratio:1;
