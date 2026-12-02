@@ -989,8 +989,9 @@ function renderHome(){const vs=vesselsIn?vesselsIn(['weigh','toMix','mixing','mi
   $('#allView').innerHTML=`<div class="home"><h1>배합 작업지시</h1><p class="base">하실 작업을 고르세요</p><div class="homegrid">${Object.entries(MODES).map(([k,m])=>`<button type="button" class="homebtn" data-home="${k}"><b>${esc(m.n)}</b><span class="hd">${esc(m.d)}</span>${sub[k]?`<span class="hs">${sub[k]}</span>`:''}</button>`).join('')}</div></div>`}
 // ── 상단 ──
 function renderChrome(){
+  if(ONLY&&S.station!==ONLY)S.station=ONLY;
   applyTerms();
-  const _g=stGroup(S.station);const _seg=$('#stSeg');if(_seg&&_seg.parentElement)_seg.parentElement.hidden=S.station==='home';
+  const _g=stGroup(S.station);const _seg=$('#stSeg');if(_seg&&_seg.parentElement)_seg.parentElement.hidden=S.station==='home'||!!ONLY;if(ONLY){const bb=document.querySelector('.brand span');if(bb)bb.textContent='계량 전용'}
   $('#stSeg').innerHTML=S.station==='home'?'':`<button type="button" data-st="home" class="sthome" aria-label="처음 화면">⌂ ${esc(MODES[_g].n)}</button>`+(_g==='supply'?SP_TABS.map(([k,n])=>`<button type="button" data-sptab="${k}" aria-pressed="${S.station==='supply'&&spTab()===k}">${esc(n)}</button>`).join(''):'')+STATIONS.filter(s=>stGroup(s.id)===_g&&s.id!=='supply').map(s=>{const c=stationCount(s.id);return `<button type="button" data-st="${s.id}" aria-pressed="${S.station===s.id}">${s.k?`<span class="k">${s.k}</span>`:''}${esc(s.name)}${s.states&&c?`<span class="c">${c}</span>`:''}</button>`}).join('');
   $('#boardWrap').hidden=!['board','flow'].includes(S.station);$('#flowWrap').hidden=['home','board','all','flow','admin','order','perf','pack','supply','master'].includes(S.station);$('#allWrap').hidden=!['home','all','admin','order','perf','pack','supply','master'].includes(S.station);
   if(!['home','board','all','flow','admin','order','perf','pack','supply','master'].includes(S.station))renderQueue();
@@ -1755,6 +1756,8 @@ async function termsSave(){
 // ── 마스터: 품목 · 색소 / 대체 원재료 (사무실) ──
 DATA.forEach(f=>f.types.forEach(normType));const EMB=clone(DATA);let DATA0=clone(DATA);
 if(S.station==='all')S.station='board';S.station='home';
+/* 계량 전용 링크: 주소 끝에 ?only=weigh → 계량 화면만 (다른 구역 · 처음 화면 숨김) */
+const ONLY=(()=>{try{const v=new URLSearchParams(location.search).get('only')||(location.hash.match(/only=(\w+)/)||[])[1]||'';return v==='weigh'?'weigh':''}catch(e){return ''}})();if(ONLY)S.station=ONLY;
 /* 엑셀 양식에서 불러온 제품군 · 유형(fams 컬렉션)을 내장 데이터에 합침 */
 function rebuildFams(){Object.values(DB.fams||{}).forEach(d=>{if(d&&Array.isArray(d.types))d.types.forEach(normType)});const list=clone(EMB);
   Object.values(DB.fams||{}).forEach(d=>{if(!d||!d.label)return;let f=list.find(x=>x.label===d.label);if(!f){f={label:d.label,products:[],pigments:[],types:[]};list.push(f)}if((d.aliases||[]).length)f.aliases=[...new Set([...(f.aliases||[]),...d.aliases])];
@@ -3665,6 +3668,7 @@ document.addEventListener('click',async e=>{
   if(d.apkdel!==undefined){const f=DATA[S.ad.fam];const key=pkCurKey(f.label,S.ad.prod);const L=Object.assign({},(DB.master.pack&&DB.master.pack.list)||{});const cur=L[key];if(!cur)return;const ph=[...(cur.photos||[])];const [x]=ph.splice(+d.apkdel,1);L[key]={...cur,photos:ph};await saveMaster('pack',{list:L,updatedAt:iso()});try{const a=await assetsNS();if(a&&x&&x.id)await a.delete(x.id)}catch(e){}renderAdmin();return}
   if(d.phdel){if(!t.classList.contains('arm')){t.classList.add('arm');t.textContent='삭제?';t.style.width='auto';t.style.padding='0 10px';setTimeout(()=>{if(t.isConnected){t.classList.remove('arm');t.textContent='×';t.style.width='';t.style.padding=''}},3000);return}await delPhoto(d.phno,d.phdel);toast('사진을 지웠습니다');return}
   if(d.goto){S.station='order';S.od.fam=S.aFam;S.od.prod=d.goto;S.od.q='';if(S.aView==='mx')S.od.type=S.aType;saveSel();renderAll();scrollTo({top:0});return}
+  if(ONLY&&(d.home||d.st||d.sptab))return;
   if(d.home){S.lastSt=S.lastSt||{};const st=S.lastSt[d.home]&&STATIONS.some(x=>x.id===S.lastSt[d.home])?S.lastSt[d.home]:MODES[d.home].def;S.station=st;saveSel();renderAll();scrollTo({top:0});return}
   if(d.sptab){S.sp.tab=d.sptab;S.station='supply';S.lastSt=S.lastSt||{};S.lastSt.supply='supply';saveSel();renderAll();scrollTo({top:0});return}
   if(d.st){if(d.st!=='home'){S.lastSt=S.lastSt||{};S.lastSt[stGroup(d.st)]=d.st}S.station=d.st;saveSel();renderAll();scrollTo({top:0});return}
