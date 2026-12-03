@@ -935,7 +935,7 @@ const calcCache={};
 function ctxFor(b){
   const key=[b.fam,b.prod,b.type,b.ratio,ovrSig(b.ovr),b.kind||'',b.after||'',b.inter?.kg||'',b.inter?.vessel||'',b.subs&&b.subs.length?JSON.stringify(b.subs):''].join('|');if(calcCache[key])return calcCache[key];
   const f=DATA[famIdx(b.fam)];let t=effType(f.types.find(x=>x.type===b.type)||f.types[0],b.ovr);if(b.subs&&b.subs.length)t=applySubs(t,b.subs);
-  const p=f.products.find(x=>x.code===b.prod)||(findProd(b.prod)||{}).p;let pig=pigmentFor(f,b.prod);t=pigAuto(t,pig);const _pk=t.bom.find(z=>z.pig&&z.pigKg>0);if(_pk)pig={...pig,status:'ok',fixed:+_pk.pigKg,name:pig.status==='none'?'색소':pig.name};const r=computeBatch(t,pig,b.ratio);
+  const p=f.products.find(x=>x.code===b.prod)||(findProd(b.prod)||{}).p;let pig=pigmentFor(f,b.prod);t=pigAuto(t,pig);const _pk=t.bom.find(z=>z.pig&&z.pigKg>0);if(_pk)pig={...pig,status:'ok',fixed:+_pk.pigKg,name:pig.status==='none'?'색소':pig.name};const r=computeBatch(t,pig,b.ratio);{const RO=rawOv();r.rows.forEach(x=>{const k=String(x.code||'').toUpperCase();if(k&&RO[k])x.name=RO[k]})}
   const byKey={};r.rows.forEach(x=>{if(x.key)byKey[x.key]=x});
   const linked=new Set(t.routes.flatMap(x=>x.mats.map(m=>m.key)));
   const batchSize=[...linked].reduce((a,k)=>a+(byKey[k]?byKey[k].I:0),0);
@@ -1790,6 +1790,7 @@ function embTo(list,f){return list.find(x=>x!==f&&x.types.length&&!EMB.some(m=>m
 async function embDelSet(key,on){const cur=clone(embDel());if(on)cur[key]=true;else delete cur[key];await saveMaster('embdel',{list:cur,updatedAt:iso()});rebuildFams()}
 function famEq(a,b){const n=v=>String(v??'').replace(/[\s\-_]/g,'').toUpperCase();return n(a)===n(b)}
 function applyMaster(){
+  try{rawApplyOv()}catch(e){}
   const L=(DB.master.items&&DB.master.items.list)||[];
   DATA.forEach((f,i)=>{const b=DATA0[i];const prods=b.products.map(p=>({...p}));const pigs=b.pigments.map(p=>({...p}));
     L.filter(x=>famEq(x.fam,f.label)).forEach(x=>{const j=prods.findIndex(p=>p.code===x.code);
@@ -1852,11 +1853,50 @@ function patchKeep(live,neu,inp){const lc=[...live.childNodes],nc=[...neu.childN
 function setView(h){const root=$('#allView');const a=document.activeElement;
   if(a&&(a.id==='odQ'||a.id==='msQ'||a.id==='adQ')&&root.contains(a)){const tpl=document.createElement('div');tpl.innerHTML=h;if(patchKeep(root,tpl,a))return}
   root.innerHTML=h}
+/* ── 코드 · 이름 마스터: 원재료(코드↔이름) · 반제품(코드↔이름 · 제품군) 추가 · 수정 · 일괄 붙여넣기 ── */
+let RAWM_B0=null;
+function rawOv(){return (DB.master.rawm&&DB.master.rawm.map)||{}}
+function rawApplyOv(){if(!RAWM_B0)RAWM_B0={...RAWM.B};const O=rawOv();RAWM.B={...RAWM_B0};Object.entries(O).forEach(([c,n])=>{if(c&&n)RAWM.B[c]=n});RAWB=null;MATIDX=null;const dl=document.getElementById('rawCodes');if(dl)dl.remove()}
+function cmRawList(){const M={};Object.entries(RAWM_B0||RAWM.B).forEach(([c,n])=>{M[c]={code:c,name:n,base:n}});
+  try{const I=matIdx();Object.entries(I.c2n).forEach(([c,n])=>{if(/^R_/i.test(c)&&!M[c])M[c]={code:c,name:n,base:n}})}catch(e){}
+  Object.entries(rawOv()).forEach(([c,n])=>{M[c]=M[c]?{...M[c],name:n,ov:true}:{code:c,name:n,base:'',ov:true,added:true}});
+  return Object.values(M).sort((a,b)=>a.code.localeCompare(b.code))}
+function cmSemiList(){const out=[];DATA.forEach(f=>f.products.forEach(p=>{if(!p.linked)out.push({code:p.code,name:p.name,fam:f.label})}));return out.sort((a,b)=>a.code.localeCompare(b.code))}
+async function cmSaveRaw(pairs){const map={...rawOv()};let n=0;pairs.forEach(([c,nm])=>{c=String(c||'').trim().toUpperCase();nm=String(nm||'').trim();if(!c||!nm)return;const base=(RAWM_B0||{})[c];if(base===nm){if(map[c]){delete map[c];n++}return}if(map[c]!==nm){map[c]=nm;n++}});
+  if(!n){toast('바뀐 내용이 없습니다');return 0}if(await saveMaster('rawm',{map,updatedAt:iso()})){rawApplyOv();for(const k in calcCache)delete calcCache[k];toast('원재료 '+n+'건 저장');renderMaster()}return n}
+async function cmSaveSemi(rows){const L=mItems();let n=0,bad=[];rows.forEach(([c,nm,fam])=>{c=String(c||'').trim();nm=String(nm||'').trim();fam=String(fam||'').trim();if(!c||!nm)return;
+    const h=findProd(c);let lab=fam?((DATA.find(d=>famEq(d.label,fam))||{}).label||''):'';if(!lab&&h)lab=h.f.label;if(!lab){bad.push(c);return}
+    const k=L.findIndex(x=>x.code===c&&famEq(x.fam,lab));if(k>=0){if(L[k].name!==nm||L[k].use==='N'){L[k]={...L[k],name:nm,use:'Y',at:iso()};n++}}else{const cur=h&&famEq(h.f.label,lab)?h.p.name:null;if(cur===nm)return;L.push({fam:lab,code:c,name:nm,use:'Y',pig:null,at:iso()});n++}});
+  if(bad.length)toast('제품군을 몰라 건너뜀 · '+bad.slice(0,5).join(', ')+(bad.length>5?' 외 '+(bad.length-5):'')+' (세 번째 칸에 제품군 입력)');
+  if(!n){if(!bad.length)toast('바뀐 내용이 없습니다');return 0}if(await saveMaster('items',{list:L,updatedAt:iso()})){toast('반제품 '+n+'건 저장'+(bad.length?' · 제품군 없어 건너뜀 '+bad.length+'건 ('+bad.slice(0,3).join(', ')+')':''));renderMaster()}return n}
+function cmParse(txt){return String(txt||'').split(/\r?\n/).map(l=>l.split(/\t|,(?=\S)/).map(x=>x.trim())).filter(r=>r[0]&&!/코드|code/i.test(r[0]))}
+function codesHtml(ro){const sm=S.ms.cm||'raw';const q=sNorm(S.ms.cq||'');const raw=sm==='raw';
+  const L=raw?cmRawList():cmSemiList();const vis=L.filter(r=>!q||sNorm(r.code+r.name+(r.fam||'')).includes(q));
+  return `<div class="sec"><h2>코드 · 이름 마스터</h2><div class="row2" style="align-items:end"><div class="fld"><span class="lbl">종류</span><div class="seg"><button type="button" data-ms="cm" data-v="raw" aria-pressed="${raw}">원재료</button><button type="button" data-ms="cm" data-v="semi" aria-pressed="${!raw}">반제품</button></div></div>
+    <div class="fld"><label for="cmQ">검색 (코드 · 이름${raw?'':' · 제품군'})</label><input id="cmQ" type="search" value="${esc(S.ms.cq||'')}" placeholder="${raw?'예: R_PLAST, 100CS':'예: B_M820, 흑색'}" autocomplete="off"></div></div>
+    <p class="msg" style="margin:0;color:var(--muted);font-weight:400">${raw?'원재료명을 고치면 레시피 · 계량 · 배치시트 · 소요량 · 불출요청에서 그 코드의 이름이 모두 바뀝니다. 원래 이름으로 되돌리려면 이름을 원래대로 적으면 됩니다.':'반제품명을 고치면 품목 마스터에 저장되어 작업지시 · 배치시트 · 소요량에 반영됩니다. 새 반제품은 제품군을 꼭 고르세요.'}</p>
+    ${ro?'':`<div class="row2" style="align-items:end;background:var(--sub);padding:12px;border-radius:12px"><div class="fld"><label for="cmNC">${raw?'원재료':'반제품'} 코드</label><input id="cmNC" type="text" placeholder="${raw?'R_PLAST_004':'B_M820E_008'}" autocomplete="off"></div><div class="fld"><label for="cmNN">${raw?'원재료명':'반제품명'}</label><input id="cmNN" type="text" autocomplete="off"></div>${raw?'':`<div class="fld"><label for="cmNF">제품군</label><select id="cmNF"><option value="">기존 코드면 비워도 됨</option>${DATA.map(d=>`<option>${esc(d.label)}</option>`).join('')}</select></div>`}<div class="fld"><span class="lbl">&nbsp;</span><button type="button" class="btn primary" data-ms="cmadd">추가 · 수정</button></div></div>
+    <details style="border:1px solid var(--line);border-radius:12px;padding:10px 14px"><summary style="cursor:pointer;font-weight:800">엑셀에서 복사해 한 번에 붙여넣기</summary><p class="base">엑셀에서 <b>${raw?'코드 · 원재료명':'반제품코드 · 반제품명 · 제품군(새 코드만)'}</b> 칸을 선택해 복사(Ctrl+C) → 아래에 붙여넣기(Ctrl+V) → 적용. 머리글 줄은 자동으로 건너뜁니다. 있는 코드는 이름만 바뀌고, 없는 코드는 새로 추가됩니다.</p><textarea id="cmBulk" rows="6" placeholder="${raw?'R_PLAST_004\t100CS(다우)\nR_PLAST_009\tDINP':'B_M820E_008\tM820_흑색\nB_M820E_020\tM820_신규색\tM-820'}" style="font-family:var(--f-num)"></textarea><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-ms="cmbulk">붙여넣은 내용 적용</button><button type="button" class="btn" data-ms="cmxlsx">지금 목록 엑셀로 받기</button></div></details>`}
+    <div class="tblw" style="max-height:520px;overflow:auto"><table><thead><tr><th>코드</th><th>${raw?'원재료명':'반제품명'}</th>${raw?'<th>원래 이름</th>':'<th>제품군</th>'}</tr></thead><tbody>
+    ${vis.slice(0,400).map(r=>`<tr${r.ov?' data-sel="1"':''}><td class="num">${esc(r.code)}</td><td>${ro?esc(r.name):`<input type="text" value="${esc(r.name)}" data-${raw?'cmraw':'cmsemi'}="${esc(r.code)}"${raw?'':` data-fam="${esc(r.fam)}"`} style="min-width:260px">`}</td><td>${raw?(r.ov?`<span class="base">${r.added?'새로 추가':esc(r.base)}</span>`:''):esc(r.fam)}</td></tr>`).join('')}</tbody></table></div>${vis.length>400?`<div class="base">외 ${vis.length-400}건 · 검색어를 좁혀 보세요</div>`:''}<div class="base">${vis.length}/${L.length}건${raw?' · 파란 줄 = 이름을 바꾼 원재료':''}</div></div>`}
+async function cmClick(d){const ms=d.ms;const raw=(S.ms.cm||'raw')==='raw';
+  if(ms==='cm'){S.ms.cm=d.v;saveSel();renderMaster();return true}
+  if(ms==='cmadd'){const c=($('#cmNC')||{}).value,n=($('#cmNN')||{}).value,f=($('#cmNF')||{}).value;if(!String(c||'').trim()||!String(n||'').trim()){toast('코드와 이름을 넣으세요');return true}raw?await cmSaveRaw([[c,n]]):await cmSaveSemi([[c,n,f]]);return true}
+  if(ms==='cmbulk'){const R=cmParse(($('#cmBulk')||{}).value);if(!R.length){toast('붙여넣은 줄이 없습니다');return true}raw?await cmSaveRaw(R.map(r=>[r[0],r[1]])):await cmSaveSemi(R.map(r=>[r[0],r[1],r[2]]));return true}
+  if(ms==='cmxlsx'){const L=raw?cmRawList():cmSemiList();await saveXlsxM((raw?'원재료':'반제품')+'_코드이름_'+today()+'.xlsx',[[raw?'원재료':'반제품',[raw?['코드','원재료명']:['반제품코드','반제품명','제품군'],...L.map(r=>raw?[r.code,r.name]:[r.code,r.name,r.fam])]]]);return true}
+  return false}
+document.addEventListener('change',async e=>{const t=e.target;if(!t||!t.dataset)return;
+  if(t.dataset.cmraw){await cmSaveRaw([[t.dataset.cmraw,t.value]]);return}
+  if(t.dataset.cmsemi){await cmSaveSemi([[t.dataset.cmsemi,t.value,t.dataset.fam]]);return}});
+document.addEventListener('input',e=>{const t=e.target;if(t&&t.id==='cmQ'){S.ms.cq=t.value;saveSel();if(e.isComposing)return;clearTimeout(window._cmQT);window._cmQT=setTimeout(()=>{const pos=t.selectionStart;renderMaster();const c=$('#cmQ');if(c){c.focus();try{c.setSelectionRange(pos,pos)}catch(_){}}},250)}});
+document.addEventListener('compositionend',e=>{const t=e.target;if(t&&t.id==='cmQ')t.dispatchEvent(new Event('input',{bubbles:true}))});
+
 function renderMaster(){ensureRawList();
   const ro=!CAN_EDIT;const mode=S.ms.mode;
-  let h=`<div class="subnav" style="border-bottom:1px solid var(--line)"><button type="button" data-ms="mode" data-v="items" aria-pressed="${mode==='items'}">품목 · 색소 마스터</button><button type="button" data-ms="mode" data-v="subs" aria-pressed="${mode==='subs'}">대체 원재료 <span class="num">${mSubs().length}</span></button></div>`;
+  let h=`<div class="subnav" style="border-bottom:1px solid var(--line)"><button type="button" data-ms="mode" data-v="items" aria-pressed="${mode==='items'}">품목 · 색소 마스터</button><button type="button" data-ms="mode" data-v="subs" aria-pressed="${mode==='subs'}">대체 원재료 <span class="num">${mSubs().length}</span></button><button type="button" data-ms="mode" data-v="codes" aria-pressed="${mode==='codes'}">코드 · 이름 (원재료 · 반제품)</button></div>`;
   if(ro)h+=`<div class="sec"><div class="warnbox">마스터 수정은 이 페이지의 편집자(Editor) 이상만 할 수 있습니다. 지금은 보기만 가능합니다.</div></div>`;
   if(mode==='subs'){$('#allView').innerHTML=h+subsHtml(ro);return}
+  if(mode==='codes'){setView(h+codesHtml(ro));return}
   S.ms.fam=Math.min(S.ms.fam,DATA.length-1);const f=DATA[S.ms.fam];const ALL=!!S.ms.all;
   const _ex=[...new Set([...mItems().map(x=>x.fam),...famAdded()].filter(x=>x&&!DATA.some(d=>d.label===x)))];
   const xRows=mItems().filter(o=>o.fam&&_ex.includes(o.fam)).map(o=>({code:o.code,name:o.name||o.code,pig:o.noPig?null:(o.pig&&(o.pig.code||o.pig.name)?{code:o.pig.code||'',name:o.pig.name||'',qty:o.pig.qty==null||o.pig.qty===''?null:+o.pig.qty}:null),st:o.use==='N'?'off':'add',o,b:null,sg:o.sg!=null&&o.sg!==''?+o.sg:null,fi:-1,fl:o.fam,nr:true}));
@@ -1978,6 +2018,7 @@ function msInput(t){const k=t.dataset.msf;
   if(k.startsWith('a.')){const a=MS.sub.alts[+t.dataset.i];const f=k.slice(2);a[f]=f==='factor'?(parseFloat(t.value)||1):t.value;return}
   if(MS.edit)MS.edit[k]=t.value}
 async function msClick(t,d){const v=d.v;const ms=d.ms;
+  if(/^cm/.test(ms)&&await cmClick(d))return true;
   if(ms==='mode'){S.ms.mode=v;MS={edit:null,sub:null,msg:''};saveSel();renderMaster();return true}
   if(ms==='fam'){S.ms.fam=+v;S.ms.all=false;MS.edit=null;saveSel();renderMaster();scrollTo({top:0});return true}
   if(ms==='famstep'){const order=DATA.map((d,i)=>i).sort((a,b)=>{const oa=/^O-\d{3}$/.test(DATA[a].label),ob=/^O-\d{3}$/.test(DATA[b].label);return oa!==ob?(oa?-1:1):DATA[a].label.localeCompare(DATA[b].label,'ko')});const k=order.indexOf(S.ms.fam);S.ms.fam=order[(k+(+v)+order.length)%order.length];MS.edit=null;saveSel();renderMaster();return true}
