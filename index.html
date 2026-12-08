@@ -933,10 +933,14 @@ function effType(t,ovs){
 }
 function snapOvr(ovs){return ovs.map(o=>({id:o.id,rev:o.rev,scope:o.prod?'prod':'type',bom:o.bom||{},routes:o.routes||{},...(Array.isArray(o.order)?{order:o.order}:{})}))}
 const calcCache={};
+/* 레시피 줄의 코드 · 원재료명이 어긋날 때(예: TL 1인데 MOS 코드) 원재료 마스터 이름과 정확히 같은 코드가 하나뿐이면 그 코드로 바로잡음 */
+function rawNk(s){return String(s||'').toLowerCase().replace(/[\s()\[\]_\-·.]/g,'')}
+function rawRev(){if(rawRev.c&&rawRev.k===RAWM.B)return rawRev.c;const M={};Object.entries(RAWM.B||{}).forEach(([c,n])=>{const k=rawNk(n);if(!k)return;(M[k]=M[k]||[]).push(c)});rawRev.k=RAWM.B;rawRev.c=M;return M}
+function codeFix(x){const k=String(x.code||'').toUpperCase();const nb=(RAWM.B||{})[k];if(!k||!nb||!x.name||x.pig)return;const a=rawNk(nb),b=rawNk(x.name);if(!a||!b||a===b||a.includes(b)||b.includes(a))return;const L=rawRev()[b];if(L&&L.length===1&&L[0]!==k){x.codeFrom=x.code;x.code=L[0]}}
 function ctxFor(b){
   const key=[b.fam,b.prod,b.type,b.ratio,ovrSig(b.ovr),b.kind||'',b.after||'',b.inter?.kg||'',b.inter?.vessel||'',b.subs&&b.subs.length?JSON.stringify(b.subs):''].join('|');if(calcCache[key])return calcCache[key];
   const f=DATA[famIdx(b.fam)];let t=effType(f.types.find(x=>x.type===b.type)||f.types[0],b.ovr);if(b.subs&&b.subs.length)t=applySubs(t,b.subs);
-  const p=f.products.find(x=>x.code===b.prod)||(findProd(b.prod)||{}).p;let pig=pigmentFor(f,b.prod);t=pigAuto(t,pig);const _pk=t.bom.find(z=>z.pig&&z.pigKg>0);if(_pk)pig={...pig,status:'ok',fixed:+_pk.pigKg,name:pig.status==='none'?'색소':pig.name};const r=computeBatch(t,pig,b.ratio);{const RO=rawOv();r.rows.forEach(x=>{const k=String(x.code||'').toUpperCase();if(k&&RO[k])x.name=RO[k]})}
+  const p=f.products.find(x=>x.code===b.prod)||(findProd(b.prod)||{}).p;let pig=pigmentFor(f,b.prod);t=pigAuto(t,pig);const _pk=t.bom.find(z=>z.pig&&z.pigKg>0);if(_pk)pig={...pig,status:'ok',fixed:+_pk.pigKg,name:pig.status==='none'?'색소':pig.name};const r=computeBatch(t,pig,b.ratio);{const RO=rawOv();r.rows.forEach(x=>{const k=String(x.code||'').toUpperCase();if(k&&RO[k])x.name=RO[k];else codeFix(x)})}
   const byKey={};r.rows.forEach(x=>{if(x.key)byKey[x.key]=x});
   const linked=new Set(t.routes.flatMap(x=>x.mats.map(m=>m.key)));
   const batchSize=[...linked].reduce((a,k)=>a+(byKey[k]?byKey[k].I:0),0);
@@ -1032,7 +1036,7 @@ async function erpXlsx(){const L=erpOrders().map(erpLine).filter(x=>x.on);if(!L.
     Object.values(sl.G).forEach(g=>{bn++;ng++;const lot=g.lots.length?(g.lots.length>1?g.lots[0]+'~'+g.lots[g.lots.length-1]:g.lots[0]):'';
       Object.values(g.M).forEach((m,i)=>{const row=ws.getRow(ws.rowCount+1);const set=(n,v)=>{row.getCell(col(n)).value=v};
         set('일자',ymd(sl.date));set('순번',seq);set('담당자',sl.mx);set('생산된공장',E.fac||'400');set('받는창고',E.wh||'400');set('생산품목코드',g.code);set('생산품목명',g.name);set('묶음번호',bn);
-        if(i===0){const qc=row.getCell(col('수량'));qc.value=r2(g.qty);qc.numFmt='0.00';qc.font={bold:true,color:{argb:'FF1F4E79'}};set('적요',lot);set('생산배치수',g.N)}
+        {const qc=row.getCell(col('수량'));qc.value=r2(g.qty);qc.numFmt='0.00';if(i===0)qc.font={bold:true,color:{argb:'FF1F4E79'}}}set('적요',lot);set('생산배치수',g.N);
         set('소모품목코드(소모)',m.code);set('소모품목명(소모)',m.name);const c=row.getCell(col('수량(소모)'));c.value=r2(m.q);c.numFmt='0.00';row.commit()});
       ws.getRow(ws.rowCount).eachCell({includeEmpty:true},c=>{c.border={bottom:{style:'thin',color:{argb:'FFBFBFBF'}}}})})});
   // 연결제품: 생산일 + 믹서별 별도 전표 · 받는창고 404 · 소모 없이 입고만 (같은 제품은 같은 묶음번호 · 수량 합산)
