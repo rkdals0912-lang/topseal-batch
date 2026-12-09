@@ -522,6 +522,7 @@ tbody tr:hover td{background:color-mix(in srgb,var(--accent-soft) 55%,transparen
 .wstep.open .wno{background:var(--accent);border-color:var(--accent)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pill.warn{background:var(--warn-soft);color:var(--warn)}:root:not([data-theme="light"]) .ask{background:var(--warn-soft);border-color:var(--warn)}:root:not([data-theme="light"]) .mxcol h3{color:#e4eaee}}
 :root[data-theme="dark"] .pill.warn{background:var(--warn-soft);color:var(--warn)}:root[data-theme="dark"] .ask{background:var(--warn-soft);border-color:var(--warn)}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}input[type=number]{-moz-appearance:textfield;appearance:textfield}
 table.rsz{table-layout:fixed;width:100%;min-width:0}
 @media (max-width:1000px){table.rsz{min-width:1180px}.tblw:has(table.rsz){-webkit-overflow-scrolling:touch}}
 table.rsz th,table.rsz td{white-space:normal!important;overflow-wrap:break-word;word-break:keep-all}
@@ -1025,8 +1026,23 @@ function renderErp(){const E=S.erp;const L=erpOrders().map(erpLine);const on=L.f
     ${x.links.map(lk=>`<tr${x.on&&lk.lq>0?' data-sel="1"':''}><td></td><td></td><td colspan="3"><span class="pill info">연결제품</span>${lk.split?' <span class="pill warn">나눔</span>':''} <b>${esc(lk.name||'-')}</b> <span class="base num">${esc(lk.code||'코드 없음')}</span> <span class="base">· 받는창고 ${esc(E.lwh)} · ${(FB().p||{})[lk.code]?'제품 BOM 소모 '+(1+FB().p[lk.code].parts.length)+'품목':'<b style="color:var(--bad)">제품 BOM 없음 · 입고만</b>'}${lk.rem?` · 나머지 ${fmt(lk.rem,1)}kg`:''}${lk.est?` · 예상 ${fmt(lk.est,1)} ${fbUnit(lk.code)}`:''}</span></td><td class="r"><input type="number" class="num" min="0" step="1" data-erplq="${esc(lk.key)}" value="${lk.lq>0?esc(lk.lq):''}" placeholder="실적 수량" style="width:120px;font-weight:700" aria-label="연결제품 실적 수량"></td><td colspan="2"></td></tr>`).join('')}
     ${op?`<tr><td></td><td colspan="7"><table style="width:100%"><thead><tr><th>소모품목코드</th><th>소모품목명</th><th class="r">1배치 투입 (kg)</th><th class="r">kg당</th><th class="r">소모 수량 (kg)</th></tr></thead><tbody>${x.mats.map(m=>`<tr><td class="num">${esc(m.code||'-')}</td><td>${esc(m.name)}${m.pig?' <span class="pill info">색소</span>':''}</td><td class="r num">${fmt(m.kg,3)}</td><td class="r num">${(Math.round(m.f*1e6)/1e6)}</td><td class="r num"><b>${fmt(x.qty*m.f,3)}</b></td></tr>`).join('')}<tr><td></td><td><b>합계</b></td><td class="r num"><b>${fmt(x.mats.reduce((a,m)=>a+m.kg,0),3)}</b></td><td></td><td class="r num"><b>${fmt(x.mats.reduce((a,m)=>a+x.qty*m.f,0),3)}</b></td></tr></tbody></table></td></tr>`:''}`}).join('')}
   </tbody></table></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><button type="button" class="btn primary" data-erp="xlsx" ${on.length?'':'disabled'}>생산입고 II 엑셀 받기 · ${on.length}건 · 소모 ${on.reduce((a,x)=>a+x.mats.length,0)}줄${on.reduce((a,x)=>a+x.links.filter(l=>l.lq>0).length,0)?` · 연결제품 ${on.reduce((a,x)=>a+x.links.filter(l=>l.lq>0).length,0)}건`:''}</button><span class="msg">이카운트 생산입고 II → 엑셀 자료 올리기에 그대로 붙여 넣거나 올리세요.</span></div></div>`;
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><button type="button" class="btn primary" data-erp="xlsx" ${on.length?'':'disabled'}>생산입고 II 엑셀 받기 · ${on.length}건 · 소모 ${on.reduce((a,x)=>a+x.mats.length,0)}줄${on.reduce((a,x)=>a+x.links.filter(l=>l.lq>0).length,0)?` · 연결제품 ${on.reduce((a,x)=>a+x.links.filter(l=>l.lq>0).length,0)}건`:''}</button><button type="button" class="btn" data-erp="lotx" ${on.length?'':'disabled'}>시리얼/로트No. 등록 엑셀 · ${on.reduce((a,x)=>a+erpLotRows(x).length,0)}줄</button><span class="msg">이카운트 생산입고 II → 엑셀 자료 올리기에 그대로 붙여 넣거나 올리세요. 시리얼/로트No. 등록은 LOT마다 한 줄 (연결제품이 있으면 연결제품 · 라벨 LOT, 없으면 반제품 · 작업지시 LOT).</span></div></div>`;
   $('#allView').innerHTML=h}
+/* 이카운트 「시리얼/로트No. 등록」: LOT마다 한 줄 · 연결제품이 있으면 반제품 줄은 빼고 연결제품(라벨 LOT) · 없으면 반제품(작업지시 LOT) */
+function erpLotRows(x){const o=x.o;const ymd=d=>String(d||'').replace(/-/g,'');const lb=o.label||{};const exp=ymd(lb.exp||'');const N=x.N;const olots=x.lots;
+  const ph=s=>/\{(YCODE|MCODE|DCODE|LOTSEQ)\}/.test(String(s||''));
+  const batLots=k=>{const z=(lb.lots||[])[k];const L=z?(z.drums&&z.drums.length?z.drums:[z.lot]).filter(v=>v&&!ph(v)):[];return L.length?L:[olots[k]||olots[0]||''].filter(Boolean)};
+  const links=(x.links||[]).filter(l=>l.code||l.name);const out=[];const add=(code,name,lots)=>[...new Set(lots)].forEach(l=>out.push([code,name,ymd(o.date),l,'','',exp]));
+  if(!links.length){add(o.prod,o.prodName||'',Array.from({length:N},(_,k)=>olots[k]||olots[0]||'').filter(Boolean));return out}
+  // 연결제품: 배치 수로 나눈 것은 그 배치들의 LOT, 나머지 배치는 기본 연결제품 · 수량으로만 나눈 것은 전체 LOT
+  const spl=ordLinks(o);let k=0;spl.forEach(l=>{const lk=links.find(z=>z.code===l.code)||{code:l.code,name:l.name};if(l.b>0){const ks=Array.from({length:l.b},(_,i)=>k+i).filter(i=>i<N);k+=l.b;add(lk.code,lk.name,ks.flatMap(batLots))}else add(lk.code,lk.name,Array.from({length:N},(_,i)=>i).flatMap(batLots))});
+  const def=links.find(z=>!z.split);if(def){const rest=Array.from({length:Math.max(0,N-k)},(_,i)=>k+i);if(rest.length||!spl.length)add(def.code,def.name,(rest.length?rest:Array.from({length:N},(_,i)=>i)).flatMap(batLots))}
+  return out}
+async function erpLotXlsx(){const L=erpOrders().map(erpLine).filter(x=>x.on);if(!L.length){toast('선택한 작업지시가 없습니다');return}let EJ;try{EJ=await loadExcelJS()}catch(e){toast(e.message);return}
+  const H=['품목코드','품목명','생산입고일자','시리얼/로트No.','분류','비고','유효기한'];const rows=L.flatMap(erpLotRows);
+  const wb=new EJ.Workbook();const ws=wb.addWorksheet('시리얼 로트No.등록');ws.addRow(H);rows.forEach(r=>ws.addRow(r));const hr=ws.getRow(1);hr.font={bold:true};hr.eachCell(c=>{c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFDCE6F1'}}});
+  [16,34,13,22,8,16,12].forEach((w,i)=>ws.getColumn(i+1).width=w);ws.views=[{state:'frozen',ySplit:1}];
+  const E=S.erp;const fn='시리얼로트등록_'+(E.f===E.t?E.f:E.f+'~'+E.t)+'.xlsx';await saveBlob(fn,new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));toast(`시리얼/로트No. ${rows.length}줄 엑셀을 받았습니다`)}
 async function erpXlsx(){const L=erpOrders().map(erpLine).filter(x=>x.on);if(!L.length){toast('선택한 작업지시가 없습니다');return}let EJ;try{EJ=await loadExcelJS()}catch(e){toast(e.message);return}
   const E=S.erp;const r2=v=>Math.round(v*100)/100;
   // 전표 = 생산일 + 믹서 · 묶음 = 같은 전표 안 같은 제품 (수량 · 소모 합산)
@@ -1628,6 +1644,14 @@ function orderBatches(o){return Object.values(DB.batches).filter(b=>b.orderId===
 function orderParents(o){return Object.values(DB.batches).filter(b=>b.orderId===o.id&&b.state!=='cancel'&&b.kind==='inter')}
 function ordN(o){const b=Math.max(1,parseInt(o&&o.batches)||1);return o&&o.lotUnit==='batch'&&!o.split?Math.max(b,orderLots(o).length):b}
 /* 배치시트를 출력한 작업지시 = 종이로 진행 → 공정실행에서는 완료로 봄 (앱에서 진행으로 되돌릴 수 있음) */
+/* 숫자 입력칸: ↑ · ↓ 로 위아래 칸 이동 (값 증감 안 함) · 화살표 버튼 숨김 */
+(function(){const sig=el=>{const a=[el.tagName,el.id||''];[...el.attributes].filter(x=>x.name.startsWith('data-')).forEach(x=>a.push(x.name+'='+x.value));return a.join('|')};
+  const vis=()=>[...document.querySelectorAll('input[type=number]:not([disabled]):not([readonly])')].filter(e=>e.offsetParent!==null);
+  const find=s=>vis().find(e=>sig(e)===s);
+  document.addEventListener('keydown',e=>{const t=e.target;if(!(t&&t.tagName==='INPUT'&&t.type==='number'))return;if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;e.preventDefault();
+    const L=vis();const i=L.indexOf(t);const n=L[i+(e.key==='ArrowDown'?1:-1)];if(!n)return;const want=sig(n);n.focus();try{n.select()}catch(_){}
+    [60,250].forEach(ms=>setTimeout(()=>{const a=document.activeElement;if(a&&a.tagName==='INPUT'&&sig(a)===want&&a.isConnected)return;const x=find(want);if(x){x.focus();try{x.select()}catch(_){}}},ms))},true);
+  document.addEventListener('wheel',e=>{const t=e.target;if(t&&t.tagName==='INPUT'&&t.type==='number'&&document.activeElement===t)t.blur()},{passive:true})})();
 function paperDone(o){return !!(o&&(o.printedAt||o.printedBefore)&&!o.appRun)}
 function orderRemain(o){if(paperDone(o))return 0;if(o.split){return Math.max(0,o.split.groups.length-orderParents(o).length)}return Math.max(0,(ordN(o))-orderBatches(o).length)}
 const OCHK=new Set();function ordSel(ds){const L=ordersOn(ds,false).filter(ordLive).filter(shOK);const c=L.filter(o=>OCHK.has(o.id));return c.length?c:L}
@@ -4089,7 +4113,7 @@ document.addEventListener('click',async e=>{
   if(d.nftype!==undefined){S.nf.type=+d.nftype;saveSel();renderView();return}
   if(d.sub){if(d.endof&&!RO){const cur=RT(d.endof);if(!cur.end)await setRoute(d.endof,{end:nowStr()})}S.sub[B.id+'|'+S.station]=d.sub;saveSel();renderView();scrollTo({top:0});return}
   if(d.olk){await lkClick(d);return}
-  if(d.erp&&S.station==='erp'){const E=S.erp;if(d.erp==='pr'){E.pr=d.v}else if(d.erp==='open'){E.open=E.open===d.id?'':d.id}else if(d.erp==='on'){E.off[d.id]=!E.off[d.id];if(!E.off[d.id])delete E.off[d.id]}else if(d.erp==='all'){const L=erpOrders().map(erpLine).filter(x=>x.mats.length);const all=L.every(x=>x.on);L.forEach(x=>{if(all)E.off[x.o.id]=1;else delete E.off[x.o.id]})}else if(d.erp==='xlsx'){await erpXlsx();return}saveSel();renderErp();return}
+  if(d.erp&&S.station==='erp'){const E=S.erp;if(d.erp==='pr'){E.pr=d.v}else if(d.erp==='open'){E.open=E.open===d.id?'':d.id}else if(d.erp==='on'){E.off[d.id]=!E.off[d.id];if(!E.off[d.id])delete E.off[d.id]}else if(d.erp==='all'){const L=erpOrders().map(erpLine).filter(x=>x.mats.length);const all=L.every(x=>x.on);L.forEach(x=>{if(all)E.off[x.o.id]=1;else delete E.off[x.o.id]})}else if(d.erp==='xlsx'){await erpXlsx();return}else if(d.erp==='lotx'){await erpLotXlsx();return}saveSel();renderErp();return}
   if(d.sp&&S.station==='supply'){if(await spAct(d,t))return}
   if(d.sprcv){const P=SUP();const hit=(P.po||[]).find(x=>x.id===d.sprcv);const L=(P.po||[]).map(x=>x.id===d.sprcv?{...x,rcv:true,rcvAt:iso()}:x);if(await saveMaster('supply',{...P,po:L,rcvKeys:[...(P.rcvKeys||[]),...(hit?[spPoKey(hit)]:[])]})){toast('입고 처리');renderSupply()}return}
   if(d.act==='pklook'){PK={lot:($('#pkLot')?.value||'').trim(),no:$('#pkNo')?.value||'',via:''};renderPack();return}
