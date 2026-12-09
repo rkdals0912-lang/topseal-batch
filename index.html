@@ -1,4 +1,4 @@
-<!doctype html><html translate="no" class="notranslate"><head><meta name="google" content="notranslate"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}.ochk{width:22px;height:22px;cursor:pointer;accent-color:var(--accent)}tr[data-sel] td{background:var(--accent-soft)}
+<!doctype html><html translate="no" class="notranslate"><head><script>/* 화면 밝기: 기본 = 밝게 · 저장된 선택(밝게/어둡게/시스템) */try{var _t=localStorage.getItem('bs.theme')||'light';if(_t!=='auto')document.documentElement.setAttribute('data-theme',_t)}catch(e){document.documentElement.setAttribute('data-theme','light')}</script><meta name="google" content="notranslate"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}.ochk{width:22px;height:22px;cursor:pointer;accent-color:var(--accent)}tr[data-sel] td{background:var(--accent-soft)}
 #heroDrum:not(:empty){margin-top:14px;background:var(--panel);color:var(--ink,inherit);border-radius:12px;padding:12px}#heroDrum .drumcur .fld{flex:1 1 220px!important}
 .sptbl select{min-height:36px;font-size:14px;max-width:220px}.sptbl td{vertical-align:middle}
 .home{max-width:980px;margin:24px auto;padding:8px}.home h1{margin:0 0 4px;font-size:26px}.homegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:18px}.homebtn{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;padding:24px;min-height:200px;border-radius:16px;border:2px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}.homebtn:hover,.homebtn:focus-visible{border-color:var(--accent);background:var(--accent-soft)}.homebtn .hi{font-size:40px;line-height:1}.homebtn b{font-size:24px}.homebtn .hd{color:var(--muted);font-size:14px;line-height:1.5}.homebtn .hs{margin-top:auto;font-size:13px;font-weight:700;color:var(--accent)}.stSeg .sthome{font-weight:800;border-right:1px solid var(--line)}
@@ -22,6 +22,7 @@
   --accent:#6fb0dd; --accent-ink:#0d1a22; --accent-soft:#1c3446;
   --ok:#5cc48f; --ok-soft:#173527; --warn:#e5a54a; --warn-soft:#3a2a12; --bad:#f08a80; --bad-soft:#3d1c1a;
   --rail:#151e24; --head:#d6e6f7; --sub:#1d2932; --slate:#2c4058; color-scheme:dark}}
+:root[data-theme="light"]{color-scheme:light}
 :root[data-theme="dark"]{
   --bg:#11181d; --panel:#19232a; --ink:#e4eaee; --muted:#93a2ac; --line:#2c3a43;
   --accent:#6fb0dd; --accent-ink:#0d1a22; --accent-soft:#1c3446;
@@ -538,6 +539,7 @@ body.rszing,body.rszing *{cursor:col-resize!important;user-select:none!important
   <div class="top-in">
     <div class="brand"><b>배합 작업지시</b><span>COMPOUNDING BATCH SHEET</span></div>
     <div class="fld"><span class="lbl">작업 구역</span><div class="seg stSeg" id="stSeg"></div></div>
+    <select id="themeSel" class="langSel" data-noi18n aria-label="화면 밝기"><option value="light">☀ 밝게</option><option value="dark">🌙 어둡게</option><option value="auto">🖥 시스템 따라</option></select>
     <select id="langSel" class="langSel" data-noi18n aria-label="Language"></select>
     <span class="pill conn" id="conn">연결 중…</span>
   </div>
@@ -781,7 +783,8 @@ function i18nNode(root){if(LANG==='ko'||!root)return;
   const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const v=n.nodeValue;if(!/[가-힣]/.test(v)||i18nSkip(n.parentElement))continue;const t=tr(v);if(t!==v)n.nodeValue=t}
   [root,...root.querySelectorAll('[placeholder],[title],[aria-label]')].forEach(e=>{if(e.closest('script,style,[data-noi18n]'))return;I18A.forEach(a=>{const v=e.getAttribute(a);if(v&&/[가-힣]/.test(v)){const t=tr(v);if(t!==v)e.setAttribute(a,t)}})})}
 let I18N_N=0,I18N_T=0;const i18nObs=new MutationObserver(recs=>{if(LANG==='ko')return;const now=Date.now();if(now-I18N_T>2000){I18N_T=now;I18N_N=0}I18N_N+=recs.length;if(I18N_N>20000){i18nObs.disconnect();console.warn('i18n observer stopped (too many changes)');return}for(const r of recs){if(r.type==='childList')r.addedNodes.forEach(i18nNode);else if(r.type==='characterData')i18nNode(r.target)}i18nObs.takeRecords()});
-function i18nStart(){document.documentElement.lang=LANG;const s=document.getElementById('langSel');if(s){s.innerHTML=LANGS.map(([k,n])=>`<option value="${k}"${k===LANG?' selected':''}>🌐 ${n}</option>`).join('');s.onchange=()=>{try{localStorage.setItem('bs.lang',s.value)}catch(e){}location.reload()}}
+function themeStart(){const s=document.getElementById('themeSel');if(!s)return;let t='light';try{t=localStorage.getItem('bs.theme')||'light'}catch(e){}s.value=t;s.onchange=()=>{const v=s.value;try{localStorage.setItem('bs.theme',v)}catch(e){}if(v==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',v)}}
+function i18nStart(){themeStart();document.documentElement.lang=LANG;const s=document.getElementById('langSel');if(s){s.innerHTML=LANGS.map(([k,n])=>`<option value="${k}"${k===LANG?' selected':''}>🌐 ${n}</option>`).join('');s.onchange=()=>{try{localStorage.setItem('bs.lang',s.value)}catch(e){}location.reload()}}
   if(LANG!=='ko'){i18nNode(document.body);i18nObs.observe(document.body,{childList:true,subtree:true,characterData:true})}}
 const TDEF=Object.fromEntries(TERMS.flatMap(g=>g[1]));
 function T(k){const v=DB.settings.terms?.t?.[k];return (v!=null&&String(v).trim()!=='')?String(v):(TDEF[k]??k)}
